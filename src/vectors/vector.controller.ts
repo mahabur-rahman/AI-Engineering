@@ -6,7 +6,11 @@ import {
   Post,
 } from '@nestjs/common';
 import { EmbeddingService } from './embedding.service';
-import { smartChunkDocument, validateChunks } from './chunking.util';
+import {
+  cleanDocumentText,
+  smartChunkDocument,
+  validateChunks,
+} from './chunking.util';
 import { VectorDbService } from './vector-db.service';
 
 type EmbeddedChunk = {
@@ -54,7 +58,8 @@ export class VectorController {
       throw new BadRequestException('Tenant ID is required');
     }
 
-    const chunks = smartChunkDocument(request.content);
+    const parentContent = cleanDocumentText(request.content);
+    const chunks = smartChunkDocument(parentContent);
     const validation = validateChunks(chunks);
 
     if (chunks.length === 0) {
@@ -87,6 +92,7 @@ export class VectorController {
 
       const documentId = await this.vectorDb.storeDocument({
         title: request.title,
+        content: parentContent,
         tenantId: request.tenantId,
         source: request.source,
         chunks: chunksWithEmbeddings,

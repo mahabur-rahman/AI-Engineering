@@ -4,19 +4,19 @@
 
 **আজকের লক্ষ্য:** ছোট child chunk দিয়ে সুনির্দিষ্টভাবে relevant তথ্য খুঁজে, তারপর সেই child-এর parent document বা সীমিত surrounding context answer generation-এ দেওয়া। Parent context-ও source document-এরই অংশ হবে; retrieved child/parent বাস্তব stored data, generated text নয়।
 
-**Status: planning and architecture inspection complete; concepts, interview Q&A, implementation, tests, and live evaluation pending.** এই দিন coding শুরু হবে concepts ও পাঁচটি interview Q&A শেষ করে user coding শুরু করতে বলার পর।
+**Status: implementation, automated verification, database migration, and core manual terminal checks complete.** Corpus-level recall/latency evaluation remains optional follow-up. Concepts/Q&A আগে সম্পন্ন হয়েছে।
 
 ## Repository Inspection: Existing Design
 
 - Stack: NestJS + TypeScript, Prisma, PostgreSQL/pgvector, local Ollama. `nomic-embed-text` produces 768-dimensional vectors.
-- `Document` table-এ `id`, `title`, `source`, `tenantId`, `language`, `isActive`, `metadata`, timestamps আছে; full document `content` field নেই।
-- `DocumentChunk`-এ `content`, `embedding`, `sourceDocumentId`, `tenantId`, `pageNumber`, `chunkIndex`, `metadata`, timestamps আছে। `sourceDocumentId` index করা, কিন্তু Prisma schema-তে এখনো `Document`-এর foreign-key relation নেই। Existing `sourceDocumentId`-ই child থেকে document-এ যাওয়ার equivalent key; নতুন redundant `parentId` যোগ করার আগে সেটি reuse করা হবে কি না যাচাই করতে হবে।
-- Ingestion endpoint `POST /vectors/ingest` text clean করে existing `smartChunkDocument` দিয়ে child chunks বানায়, প্রতিটি child embed করে, পরে `Document` ও chunk insert করে। Offset `startChar`/`endChar` child metadata-তে রাখা হয়। Storage পুরো operation transaction-এ নেই; Day 6-এ failure atomicity পরীক্ষা করতে হবে।
+- `Document` parent record হিসেবে cleaned full text nullable `content` field-এ রাখে; legacy rows-এ এটি null থাকতে পারে।
+- `DocumentChunk.sourceDocumentId`-ই child-parent key। Composite FK `(sourceDocumentId, tenantId)` → `Document(id, tenantId)` tenant ownership-ও enforce করে।
+- `/vectors/ingest` existing smart chunker ব্যবহার করে; parent ও child chunks এক Prisma transaction-এ লেখা হয়। Child content এবং 768 finite embedding values transaction-এর আগে validate হয়।
 - Existing chunker semantic paragraph grouping চেষ্টা করে; default max chunk size 512 characters. Fixed-size ও hybrid helpers-ও আছে। Existing strategy অকারণে replace করা হবে না।
-- `HybridRetrievalService` child chunks-এর vector ও PostgreSQL keyword results RRF দিয়ে merge করে। `/ask` candidates-এ reranker প্রয়োগ করে, এরপর `buildRetrievedContext` বর্তমানে retrieved child content-ই context-এ রাখে।
-- `VectorDbService.deleteDocumentChunks` child rows মুছে, কিন্তু Document বা re-index flow পরিচালনা করে না। Existing document data অক্ষত রেখে update semantics নির্ধারণ করা দরকার।
-- Repository-তে আলাদা authoritative database/API/testing guide পাওয়া যায়নি; Day 6-এর implementation details এই file-এ থাকবে, roadmap-এ শুধু link থাকবে।
-- Prisma migration history checked-in আছে কি না এবং live DB-তে orphan chunk আছে কি না migration design-এর আগে যাচাই করতে হবে। কোনো row অনুমান করে মুছে ফেলা যাবে না।
+- `/ask` আগের hybrid/multi-query/HyDE retrieval এবং reranker reuse করে; reranking-এর পর optional parent expansion করে। `expandParentContext` request switch বা `PARENT_CONTEXT_ENABLED` setting দিয়ে চালু হয়; default off।
+- একই parent-এর একাধিক child deduplicate হয়। Parent বড় হলে valid child offsets ঘিরে bounded window নেয়; legacy/missing body, invalid offsets বা lookup failure হলে child-only fallback হয়।
+- Response metadata-তে `parentContextEnabled`, `expandedParentCount`, `parentExpansionFallbackCount`; expanded sources-এ `parentExpanded`, `parentTitle`, `parentSource`, `childChunkIds` থাকে। Score primary child-এরই থাকে।
+- Read-only DB audit-এ 31 chunks-এর মধ্যে orphan বা tenant mismatch পাওয়া যায়নি। Schema delta additive; migration এখনো apply করা হয়নি।
 
 ## Must-Learn Concepts
 
@@ -97,7 +97,7 @@
 4. How do you prevent duplicate parent documents and excessive context expansion?
 5. How would you integrate Parent-Child Retrieval with Hybrid Search, Reranking, and HyDE?
 
-## Coding Plan — After Concepts and Q&A
+## Implemented Coding Design
 
 ```text
 Original document
@@ -111,28 +111,27 @@ Original document
   → answer from stored source context; return child/parent source metadata
 ```
 
-### Data Model and Migration Decisions to Verify
+### Data Model and Migration
 
-- Treat current `Document` as the likely parent and `DocumentChunk` as child; verify before implementation. `sourceDocumentId` already maps child to parent by convention, so first determine whether a relational FK can formalize this without a duplicate `parentId`.
-- Parent body is not currently stored. Compare two options: store the cleaned full text in a nullable `Document.content` field (additive migration; old rows remain null) or reconstruct context from all child rows. Pick after testing overlap/offset behavior and storage cost; document fallback for existing records.
-- Before adding a foreign key, run read-only checks for chunks whose `sourceDocumentId` has no Document and tenant mismatches. Resolve/backfill deliberately; never delete user data to make a migration pass.
-- Inspect existing migration mechanism and database state first. Use a reviewed additive migration; do not reset the database, drop/recreate tables, or assume `prisma db push` is safe for populated data.
-- Consider a compound index for tenant + parent lookup + chunk ordering only after checking current indexes and query shape. Current schema already has separate `tenantId` and `sourceDocumentId` indexes.
+- Existing `Document` is parent and `DocumentChunk` is child. No duplicate parent ID was added.
+- Parent body is nullable for backwards compatibility; old data remains child-only until re-ingested.
+- The baseline migration supports clean databases; the additive parent-content/index/FK migration supports an existing schema.
+- For the existing database, mark the matching baseline as applied before deploying the additive migration. No reset or migration was run against the user's DB.
 
-### Implementation Requirements
+### Implemented Requirements
 
-1. Reuse existing Document/DocumentChunk and existing smart chunking unless inspection demonstrates a concrete gap.
-2. Store parent content or implement a documented legacy reconstruction path; keep document/chunk tenant ownership consistent.
+1. Reuse existing Document/DocumentChunk and existing smart chunking.
+2. Store parent content while keeping legacy content nullable and enforcing tenant-aware parent/child mapping.
 3. Embed child chunks only; preserve existing embedding model/dimensions.
 4. Preserve parent/child mapping and offsets/metadata.
-5. Retrieve child chunks with existing Vector or Hybrid Retrieval and existing filters/thresholds.
+5. Retrieve child chunks with existing hybrid retrieval and filters.
 6. Reuse existing reranker and pass it the original question plus child chunk text.
 7. Expand only after child ranking; deduplicate by parent/document ID.
 8. Bound expansion by the existing `maxContextChars` behavior and a configurable parent/expansion limit. Inspect current defaults first; avoid inventing unmeasured limits.
-9. Prefer relevant windows around child offsets when a full parent would exceed budget; define deterministic fallback for old documents with no parent body or invalid offsets.
+9. Use bounded windows around child offsets for large parents; missing parent bodies or invalid offsets fall back to the child result.
 10. Keep child and parent source identifiers/metadata in `/ask` response without citing generated content.
 11. Make feature behavior configurable and preserve the existing child-only retrieval path for regression comparison.
-12. Make ingestion/update atomic where possible. Define re-index policy so old children are not deleted until new parent/chunks/embeddings are safely ready.
+12. Parent plus children are inserted atomically. Each ingest creates a new document ID; no in-place re-index endpoint was added.
 13. Handle missing parent, empty child set, duplicate children/parents, DB/embedding failures, no results, reranker failure, and tenant boundary violations without crossing tenant data.
 14. Do not implement Agentic RAG, Knowledge Graph RAG, fine-tuning, ColBERT, late interaction, distributed retrieval, paid APIs, or large GPU-only models.
 
@@ -159,23 +158,107 @@ Automated tests should cover:
 
 Use local mocks for unit tests; database integration tests must use the repository's actual setup and avoid destructive resets.
 
-## Manual Terminal Guide — To Fill After Implementation
+## Manual Terminal Guide
 
 Existing verified routes: `POST /vectors/ingest`, `POST /vectors/search`, `POST /ask`, `GET /vectors/health`, `GET /vectors/stats`. No parent-inspection endpoint currently exists, so do not invent one. After schema/API design, document a safe read-only SQL command using actual connection configuration (or add an endpoint only if implementation requires it).
 
-After coding, this guide must provide exact commands and expected response/status for:
+Run from the project root. Keep the backend in Terminal 1 and use Terminal 2 for these commands. Do not paste DB credentials into chat.
 
-- Start PostgreSQL/pgvector, Ollama, and backend; check health and model availability.
-- Ingest one document long enough to create multiple child chunks.
-- Verify stored parent and child mappings without exposing credentials.
-- Run direct child search and normal `/ask`; compare child-only vs parent-expanded context using the real feature switch added by implementation.
-- Check same-parent child deduplication and source metadata.
-- Check Hybrid + reranker behavior, no-result, and high-threshold behavior.
-- Re-ingest/update the same source and verify obsolete children are not mixed with new children.
-- Test a missing-parent case only in isolated test data and clean up only those test rows.
-- Show expected HTTP status, response fields, success signals, and likely failure diagnosis for each command.
+### 1. Apply migration to the existing database
 
-No test result will be called passed until run and observed.
+Stop the backend first. Back up the DB, mark the pre-existing schema baseline applied (this does not replay baseline DDL), then deploy the additive Day 6 migration:
+
+```bash
+set -a
+. ./.env.local
+set +a
+pg_dump "$DATABASE_URL" > "backup-before-week3-day6-$(date +%Y%m%d-%H%M%S).sql"
+npx prisma migrate resolve --applied 20261206000000_baseline
+npx prisma migrate deploy
+npx prisma generate
+```
+
+Expected: backup file created; Prisma reports the Day 6 migration applied. For a genuinely empty DB, skip `migrate resolve` and run `npx prisma migrate deploy`. If `pg_dump` is missing, install PostgreSQL client tools first.
+
+### 2. Start backend and check services
+
+Terminal 1:
+
+```bash
+npm run start:dev
+```
+
+Terminal 2:
+
+```bash
+curl -i http://localhost:3000/vectors/health
+curl -i http://localhost:3000/vectors/models
+```
+
+Expected: HTTP 200, `ollamaRunning: true`, and `nomic-embed-text` listed.
+
+### 3. Ingest a parent with child chunks
+
+```bash
+curl -i -X POST http://localhost:3000/vectors/ingest \\
+  -H 'Content-Type: application/json' \\
+  -d '{"title":"Day 6 parent-child manual test","tenantId":"day6-parent-child-manual","source":"day6-manual.txt","content":"Refund policy: customers may request a refund within 30 days from the billing page. The finance team reviews refund requests within five business days. If approved, the refund is returned to the original payment method. For billing questions, contact billing support. Parking policy: employees must register their vehicle with office administration before using the staff parking area. Visitors should use marked visitor spaces."}'
+```
+
+Expected: HTTP 201 with `documentId` and `chunkCount`. Save the ID. Each ingestion creates a new document.
+
+### 4. Verify parent-child mapping (read-only)
+
+Load `.env.local` in Terminal 2 if needed. Replace `PASTE_DOCUMENT_ID` with the response ID:
+
+```bash
+set -a; . ./.env.local; set +a
+psql "$DATABASE_URL" -c "SELECT d.id AS parent_id, d.title, length(d.content) AS parent_chars, c.id AS child_id, c.\"tenantId\", c.\"chunkIndex\", c.metadata->>'startChar' AS start_char, c.metadata->>'endChar' AS end_char FROM \"Document\" d JOIN \"DocumentChunk\" c ON c.\"sourceDocumentId\"=d.id AND c.\"tenantId\"=d.\"tenantId\" WHERE d.id='PASTE_DOCUMENT_ID' AND d.\"tenantId\"='day6-parent-child-manual' ORDER BY c.\"chunkIndex\";"
+```
+
+Expected: non-null parent length, children with matching parent/tenant, indexes and offsets. Query is read-only.
+
+### 5. Compare child-only and parent-expanded `/ask`
+
+```bash
+curl -sS -X POST http://localhost:3000/ask \\
+  -H 'Content-Type: application/json' \\
+  -d '{"question":"How long does the finance team review a refund request?","tenantId":"day6-parent-child-manual","queryCount":1,"candidateTopK":10,"topK":3,"expandParentContext":false}'
+```
+
+Expected answer: five business days; `retrieval.parentContextEnabled` is false.
+
+```bash
+curl -sS -X POST http://localhost:3000/ask \\
+  -H 'Content-Type: application/json' \\
+  -d '{"question":"How long does the finance team review a refund request?","tenantId":"day6-parent-child-manual","queryCount":1,"candidateTopK":10,"topK":3,"expandParentContext":true,"maxExpandedParents":2,"maxContextChars":2000}'
+```
+
+Expected: grounded answer; `parentContextEnabled:true`, usually `expandedParentCount:1`, and source fields `parentExpanded:true`, `parentTitle`, `parentSource`, `childChunkIds`. Child hits from one parent produce one expanded source. Legacy/missing parent content falls back to the real child and increments the fallback count.
+
+### 6. Check no-result and tenant isolation
+
+```bash
+curl -sS -X POST http://localhost:3000/ask \\
+  -H 'Content-Type: application/json' \\
+  -d '{"question":"What is the lunar parking permit expiration date?","tenantId":"day6-parent-child-manual","queryCount":1,"candidateTopK":10,"topK":3,"similarityThreshold":0.95,"expandParentContext":true}'
+```
+
+Expected: “I do not know based on the provided context.” The hybrid keyword branch can still return a low-relevance candidate even when no vector result passes the threshold; in that case `sources` may be non-empty (often with `rerankerScore:0`). An empty `sources` array means both retrieval branches found no candidates. Repeating with another tenant ID must not return this test document.
+
+Optional: set `PARENT_CONTEXT_ENABLED=true` and `PARENT_CONTEXT_MAX_PARENTS=2` in `.env.local`, restart backend, and omit `expandParentContext`; the environment default enables expansion. Per-request boolean overrides it.
+
+Automated tests cover same-parent dedup, bounded offsets, missing/legacy parents, invalid offsets, DB failure fallback, tenant isolation, and empty results. New FK prevents missing-parent rows; do not break referential integrity manually. Live recall/latency evaluation is not claimed until measured on your corpus.
+
+### Manual Verification Results (2026-12-06)
+
+- Existing database baseline marked applied and additive parent-child migration deployed successfully; Prisma Client generated successfully.
+- Health check returned HTTP 200 with Ollama running and 31 pre-test chunks/documents.
+- Ingest created parent `5c58e7fd-6cb1-4a68-bc81-d02b30b5973e` with 2 child chunks. Read-only SQL confirmed both children share the parent and tenant and have offsets `0–500` and `500–891` for an 889-character parent.
+- Child-only `/ask` answered “five business days” and returned two child sources with `parentContextEnabled:false`.
+- Parent-expanded `/ask` answered consistently, deduplicated both child hits into one source, and returned `parentExpanded:true`, two `childChunkIds`, `expandedParentCount:1`, and fallback count 0.
+- High-threshold unrelated question abstained with “I do not know based on the provided context.” Hybrid keyword retrieval still returned a low-score source; this is expected because the vector similarity threshold only filters vector candidates.
+- Direct vector search under a different tenant returned zero results, confirming the test document was isolated.
 
 ## Documentation Synchronization
 
@@ -197,4 +280,4 @@ Concept reading
   → sync docs and report results
 ```
 
-**Current status: plan prepared; no Day 6 schema, application code, migration, or tests have been changed.**
+**Current status: implementation, migration, automated tests, and core manual terminal checks are complete. Corpus-level recall/latency comparison has not been run.**

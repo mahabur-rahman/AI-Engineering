@@ -9,6 +9,7 @@ import type { HybridResult } from '../../retrieval/retrieval.types';
 import { MultiQueryService } from './multi-query.service';
 import { HyDEService } from './hyde.service';
 import { ConfigService } from '@nestjs/config';
+import { ParentContextService } from './parent-context.service';
 
 const hit = (overrides: Partial<HybridResult> = {}): HybridResult => ({
   chunkId: 'chunk-1',
@@ -39,6 +40,7 @@ const build = (
   const multiQuery = { generateQueries };
   const hyde = { createRetrievalEmbedding };
   const config = { get: jest.fn(() => undefined) };
+  const parentContext = { expand: jest.fn() };
   const service = new RagService(
     retrieval as unknown as HybridRetrievalService,
     aiService as unknown as AiService,
@@ -46,8 +48,18 @@ const build = (
     multiQuery as unknown as MultiQueryService,
     hyde as unknown as HyDEService,
     config as unknown as ConfigService,
+    parentContext as unknown as ParentContextService,
   );
-  return { service, retrieval, aiService, reranker, multiQuery, hyde, config };
+  return {
+    service,
+    retrieval,
+    aiService,
+    reranker,
+    multiQuery,
+    hyde,
+    config,
+    parentContext,
+  };
 };
 
 describe('RagService', () => {
@@ -125,7 +137,11 @@ describe('RagService', () => {
     ).resolves.toEqual({
       answer: 'I do not know based on the provided context.',
       sources: [],
-      retrieval: { strategy: 'multi-query-hybrid', hydeEnabled: false },
+      retrieval: {
+        strategy: 'multi-query-hybrid',
+        hydeEnabled: false,
+        parentContextEnabled: false,
+      },
     });
     expect(reranker.rerank).not.toHaveBeenCalled();
     expect(aiService.generate).not.toHaveBeenCalled();
@@ -467,5 +483,92 @@ describe('RagService', () => {
     expect(hyde.createRetrievalEmbedding).not.toHaveBeenCalled();
     expect(retrieval.search).toHaveBeenCalled();
     expect(response.retrieval?.hydeEnabled).toBe(false);
+  });
+
+  it('reranks child chunks before expanding and sends parent context to generation', async () => {
+    const child = hit({
+      chunkId: 'child-1',
+      content: 'Exact matching sentence.',
+    });
+    const { service, aiService, reranker, parentContext } = build(
+      jest.fn().mockResolvedValue([child]),
+      jest.fn().mockResolvedValue('Answer from surrounding policy context.'),
+      jest.fn().mockResolvedValue(new Map([['child-1', 9]])),
+    );
+    parentContext.expand.mockImplementation(() =>
+      Promise.resolve({
+        results: [
+          {
+            ...child,
+            content:
+              'Previous policy context. Exact matching sentence. Following detail.',
+            rerankerScore: 9,
+            rerankerRank: 1,
+            parentExpanded: true,
+            parentTitle: 'Refund policy',
+            childChunkIds: ['child-1'],
+          },
+        ],
+        expandedParentCount: 1,
+        fallbackParentCount: 0,
+      }),
+    );
+
+    const response = await service.ask({
+      question: 'What is the policy?',
+      tenantId: 'tenant-a',
+      expandParentContext: true,
+      maxExpandedParents: 2,
+    });
+
+    expect(parentContext.expand).toHaveBeenCalledWith(
+      expect.arrayContaining([expect.objectContaining({ chunkId: 'child-1' })]),
+      'tenant-a',
+      2,
+      6000,
+    );
+    expect(reranker.rerank.mock.invocationCallOrder[0]).toBeLessThan(
+      parentContext.expand.mock.invocationCallOrder[0],
+    );
+    const [answerPrompt] = aiService.generate.mock.calls[0] as [string];
+    expect(answerPrompt).toContain('Previous policy context.');
+    expect(response.sources[0]).toMatchObject({
+      chunkId: 'child-1',
+      parentExpanded: true,
+      parentTitle: 'Refund policy',
+      childChunkIds: ['child-1'],
+    });
+    expect(response.retrieval).toMatchObject({
+      parentContextEnabled: true,
+      expandedParentCount: 1,
+      parentExpansionFallbackCount: 0,
+    });
+  });
+
+  it('falls back to retrieved child context if parent expansion fails', async () => {
+    const { service, aiService, parentContext } = build(
+      jest
+        .fn()
+        .mockResolvedValue([hit({ content: 'Retrieved child remains safe.' })]),
+      jest.fn().mockResolvedValue('Grounded child-only answer.'),
+      jest.fn().mockResolvedValue(new Map([['chunk-1', 8]])),
+    );
+    parentContext.expand.mockRejectedValue(
+      new Error('parent lookup unavailable'),
+    );
+
+    const response = await service.ask({
+      question: 'Known question',
+      tenantId: 'tenant-a',
+      expandParentContext: true,
+    });
+
+    const [answerPrompt] = aiService.generate.mock.calls[0] as [string];
+    expect(answerPrompt).toContain('Retrieved child remains safe.');
+    expect(response.retrieval).toMatchObject({
+      parentContextEnabled: true,
+      expandedParentCount: 0,
+      parentExpansionFallbackCount: 1,
+    });
   });
 });
