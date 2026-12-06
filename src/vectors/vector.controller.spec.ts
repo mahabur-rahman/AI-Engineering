@@ -1,6 +1,10 @@
 import { EmbeddingService } from './embedding.service';
 import { SemanticSearchRequest, VectorController } from './vector.controller';
-import { SearchResult, VectorDbService } from './vector-db.service';
+import {
+  SearchResult,
+  StoreDocumentRequest,
+  VectorDbService,
+} from './vector-db.service';
 
 describe('VectorController retrieval validation', () => {
   const searchResults: SearchResult[] = [];
@@ -111,5 +115,44 @@ describe('VectorController retrieval validation', () => {
 
     expect(response.results).toEqual([]);
     expect(response.noRelevantContext).toBe(true);
+  });
+});
+
+describe('VectorController parent and child ingestion', () => {
+  it('stores the cleaned parent document and generated child chunk data', async () => {
+    const storeDocument = jest
+      .fn<Promise<string>, [StoreDocumentRequest]>()
+      .mockResolvedValue('parent-1');
+    const vectorDb = { storeDocument };
+    const embedding = {
+      generateEmbedding: jest.fn().mockResolvedValue({
+        embedding: Array.from({ length: 768 }, () => 0.1),
+        model: 'nomic-embed-text',
+      }),
+    };
+    const controller = new VectorController(
+      vectorDb as unknown as VectorDbService,
+      embedding as unknown as EmbeddingService,
+    );
+    const content =
+      'Customers can request a refund within thirty days. The finance team reviews requests within five business days.';
+
+    const response = await controller.ingestDocument({
+      title: 'Refund policy',
+      content: `  ${content}  `,
+      tenantId: 'tenant-a',
+      source: 'policy.txt',
+    });
+
+    expect(response.documentId).toBe('parent-1');
+    expect(vectorDb.storeDocument).toHaveBeenCalledTimes(1);
+    const storedRequest = storeDocument.mock.calls[0]?.[0];
+    expect(storedRequest?.title).toBe('Refund policy');
+    expect(storedRequest?.content).toBe(content);
+    expect(storedRequest?.tenantId).toBe('tenant-a');
+    expect(storedRequest?.source).toBe('policy.txt');
+    expect(storedRequest?.chunks[0]?.content).toBe(content);
+    expect(storedRequest?.chunks[0]?.chunkIndex).toBe(0);
+    expect(storedRequest?.chunks[0]?.metadata?.startChar).toBe(0);
   });
 });

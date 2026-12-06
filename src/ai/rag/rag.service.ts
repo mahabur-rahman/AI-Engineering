@@ -17,6 +17,10 @@ import {
 } from './multi-query.service';
 import { ConfigService } from '@nestjs/config';
 import { HyDEService } from './hyde.service';
+import {
+  ParentContextService,
+  type ParentExpandedContext,
+} from './parent-context.service';
 
 const DEFAULT_CANDIDATE_TOP_K = 20;
 
@@ -38,6 +42,10 @@ export interface AskRequest {
   queryCount?: number;
   /** Override HYDE_ENABLED for this request. */
   useHyde?: boolean;
+  /** Expand retrieved child chunks to bounded parent text. */
+  expandParentContext?: boolean;
+  /** Maximum distinct parent documents expanded after child reranking (1-20). */
+  maxExpandedParents?: number;
 }
 
 export interface AskResponse {
@@ -47,6 +55,9 @@ export interface AskResponse {
     hydeEnabled: boolean;
     hydeFallback?: boolean;
     hydeFallbackReason?: string;
+    parentContextEnabled: boolean;
+    expandedParentCount?: number;
+    parentExpansionFallbackCount?: number;
   };
   sources: Array<{
     chunkId: string;
@@ -64,6 +75,10 @@ export interface AskResponse {
     queryRanks?: number[];
     queryScores?: number[];
     matchedQueryCount?: number;
+    parentExpanded?: boolean;
+    parentTitle?: string;
+    parentSource?: string;
+    childChunkIds?: string[];
   }>;
 }
 
@@ -78,6 +93,7 @@ export class RagService {
     private readonly multiQuery: MultiQueryService,
     private readonly hyde: HyDEService,
     private readonly config: ConfigService,
+    private readonly parentContext: ParentContextService,
   ) {}
 
   async ask(request: AskRequest): Promise<AskResponse> {
@@ -99,6 +115,19 @@ export class RagService {
     const queryCount = request.queryCount ?? 3;
     const hydeEnabled =
       request.useHyde ?? this.config.get<string>('HYDE_ENABLED') === 'true';
+    const parentContextEnabled =
+      request.expandParentContext ??
+      this.config.get<string>('PARENT_CONTEXT_ENABLED') === 'true';
+    const configuredMaxParents = Number(
+      this.config.get<string>('PARENT_CONTEXT_MAX_PARENTS') ?? 3,
+    );
+    const maxExpandedParents =
+      request.maxExpandedParents ??
+      (Number.isInteger(configuredMaxParents) &&
+      configuredMaxParents >= 1 &&
+      configuredMaxParents <= 20
+        ? configuredMaxParents
+        : 3);
 
     if (!Number.isInteger(topK) || topK < 1 || topK > 20) {
       throw new BadRequestException('topK must be an integer between 1 and 20');
@@ -120,6 +149,16 @@ export class RagService {
     if (candidateTopK < topK) {
       throw new BadRequestException(
         'candidateTopK must be greater than or equal to topK',
+      );
+    }
+
+    if (
+      !Number.isInteger(maxExpandedParents) ||
+      maxExpandedParents < 1 ||
+      maxExpandedParents > 20
+    ) {
+      throw new BadRequestException(
+        'maxExpandedParents must be an integer between 1 and 20',
       );
     }
 
@@ -245,6 +284,7 @@ export class RagService {
           hydeEnabled,
           hydeResult?.usedFallback,
           hydeResult?.fallbackReason,
+          parentContextEnabled,
         ),
       };
     }
@@ -281,7 +321,33 @@ export class RagService {
         `scores=${results.map((r) => `${r.chunkId}:${r.rerankerScore ?? 'n/a'}`).join(',')}`,
     );
 
-    const context = buildRetrievedContext(results, maxContextChars);
+    let contextResults: Array<
+      (typeof results)[number] | ParentExpandedContext
+    > = results;
+    let expandedParentCount = 0;
+    let parentExpansionFallbackCount = 0;
+    if (parentContextEnabled) {
+      try {
+        const expansion = await this.parentContext.expand(
+          results,
+          tenantId,
+          Math.min(maxExpandedParents, topK),
+          maxContextChars,
+        );
+        contextResults = expansion.results;
+        expandedParentCount = expansion.expandedParentCount;
+        parentExpansionFallbackCount = expansion.fallbackParentCount;
+      } catch (error) {
+        parentExpansionFallbackCount = new Set(
+          results.map((result) => result.documentId),
+        ).size;
+        this.logger.warn(
+          `parent expansion failed; keeping retrieved child chunks tenantId=${tenantId} errorType=${errorType(error)}`,
+        );
+      }
+    }
+
+    const context = buildRetrievedContext(contextResults, maxContextChars);
     this.logger.log(
       `retrieval complete tenantId=${tenantId} candidateCount=${candidates.length} sourceCount=${context.sources.length} contextChars=${context.context.length}`,
     );
@@ -295,6 +361,9 @@ export class RagService {
           hydeEnabled,
           hydeResult?.usedFallback,
           hydeResult?.fallbackReason,
+          parentContextEnabled,
+          expandedParentCount,
+          parentExpansionFallbackCount,
         ),
       };
     }
@@ -331,6 +400,9 @@ export class RagService {
         hydeEnabled,
         hydeResult?.usedFallback,
         hydeResult?.fallbackReason,
+        parentContextEnabled,
+        expandedParentCount,
+        parentExpansionFallbackCount,
       ),
     };
   }
@@ -339,10 +411,17 @@ export class RagService {
     hydeEnabled: boolean,
     fallback?: boolean,
     reason?: string,
+    parentContextEnabled = false,
+    expandedParentCount?: number,
+    parentExpansionFallbackCount?: number,
   ) {
     return {
       strategy: hydeEnabled ? 'hyde+multi-query-hybrid' : 'multi-query-hybrid',
       hydeEnabled,
+      parentContextEnabled,
+      ...(parentContextEnabled
+        ? { expandedParentCount, parentExpansionFallbackCount }
+        : {}),
       ...(hydeEnabled
         ? { hydeFallback: fallback, hydeFallbackReason: reason }
         : {}),
@@ -372,7 +451,7 @@ ${question}
     source: HybridResult & {
       rerankerScore: number | null;
       rerankerRank: number;
-    },
+    } & Partial<ParentExpandedContext>,
   ): AskResponse['sources'][number] {
     return {
       chunkId: source.chunkId,
@@ -390,6 +469,14 @@ ${question}
       queryRanks: source.queryRanks,
       queryScores: source.queryScores,
       matchedQueryCount: source.matchedQueryCount,
+      ...(source.parentExpanded !== undefined
+        ? {
+            parentExpanded: source.parentExpanded,
+            parentTitle: source.parentTitle,
+            parentSource: source.parentSource,
+            childChunkIds: source.childChunkIds,
+          }
+        : {}),
     };
   }
 }

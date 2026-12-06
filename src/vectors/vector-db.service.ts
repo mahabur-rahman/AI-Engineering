@@ -5,6 +5,7 @@
 
 import { Injectable, BadRequestException, Logger } from '@nestjs/common';
 import { PrismaClient } from '@prisma/client';
+import { randomUUID } from 'node:crypto';
 import { EmbeddingService } from './embedding.service';
 
 // =====================================================
@@ -23,6 +24,7 @@ export interface StoreChunkRequest {
 
 export interface StoreDocumentRequest {
   title: string;
+  content: string;
   tenantId: string;
   source?: string;
   chunks: Array<{
@@ -32,6 +34,18 @@ export interface StoreDocumentRequest {
     chunkIndex?: number;
     metadata?: Record<string, unknown>;
   }>;
+}
+
+export interface ParentContextRecord {
+  documentId: string;
+  title: string;
+  source?: string;
+  tenantId: string;
+  parentContent: string | null;
+  childChunkId: string;
+  childContent: string;
+  chunkIndex?: number;
+  metadata?: unknown;
 }
 
 export interface SearchResult {
@@ -159,14 +173,33 @@ export class VectorDbService {
   // - In production, use proper Prisma transactions
 
   async storeDocument(request: StoreDocumentRequest): Promise<string> {
-    const { title, tenantId, source, chunks } = request;
+    const { title, content, tenantId, source, chunks } = request;
 
     if (!title || title.trim().length === 0) {
       throw new BadRequestException('Document title cannot be empty');
     }
 
+    if (!content || content.trim().length === 0) {
+      throw new BadRequestException('Document content cannot be empty');
+    }
+
     if (!chunks || chunks.length === 0) {
       throw new BadRequestException('Document must have at least one chunk');
+    }
+
+    for (const [index, chunk] of chunks.entries()) {
+      if (!chunk.content?.trim()) {
+        throw new BadRequestException(`Chunk ${index} content cannot be empty`);
+      }
+      if (
+        !Array.isArray(chunk.embedding) ||
+        chunk.embedding.length !== 768 ||
+        !chunk.embedding.every(Number.isFinite)
+      ) {
+        throw new BadRequestException(
+          `Chunk ${index} embedding must contain 768 finite values`,
+        );
+      }
     }
 
     if (!tenantId?.trim()) {
@@ -174,32 +207,77 @@ export class VectorDbService {
     }
 
     try {
-      // Step 1: Create document record
-      const docId = Math.random().toString(36).substring(2);
+      const documentId = randomUUID();
+      await this.prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`
+          INSERT INTO "Document" (
+            id, title, content, source, "tenantId", language, "isActive", "createdAt", "updatedAt"
+          ) VALUES (
+            ${documentId}, ${title}, ${content}, ${source || null}, ${tenantId}, 'en', true, NOW(), NOW()
+          )
+        `;
 
-      await this.prisma.$queryRaw`
-        INSERT INTO "Document" (id, title, source, "tenantId", language, "isActive", "createdAt", "updatedAt")
-        VALUES (${docId}, ${title}, ${source || null}, ${tenantId}, 'en', true, NOW(), NOW())
-      `;
-
-      // Step 2: Store all chunks
-      for (let i = 0; i < chunks.length; i++) {
-        const chunk = chunks[i];
-        await this.storeChunk({
-          content: chunk.content,
-          embedding: chunk.embedding,
-          sourceDocumentId: docId,
-          tenantId,
-          pageNumber: chunk.pageNumber,
-          chunkIndex: i,
-          metadata: chunk.metadata,
-        });
-      }
-
-      return docId;
+        for (let index = 0; index < chunks.length; index++) {
+          const chunk = chunks[index];
+          if (!chunk) continue;
+          await tx.$executeRaw`
+            INSERT INTO "DocumentChunk" (
+              id, content, embedding, "sourceDocumentId", "tenantId", "pageNumber", "chunkIndex", metadata, "createdAt", "updatedAt"
+            ) VALUES (
+              gen_random_uuid(), ${chunk.content}, ${JSON.stringify(chunk.embedding)}::vector,
+              ${documentId}, ${tenantId}, ${chunk.pageNumber ?? null}, ${index},
+              ${chunk.metadata ? JSON.stringify(chunk.metadata) : null}::jsonb, NOW(), NOW()
+            )
+          `;
+        }
+      });
+      return documentId;
     } catch (error) {
       throw new Error(
         `Failed to store document: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  }
+
+  async getParentContexts(
+    documentIds: string[],
+    childChunkIds: string[],
+    tenantId: string,
+  ): Promise<ParentContextRecord[]> {
+    if (!tenantId?.trim()) {
+      throw new BadRequestException('Tenant ID cannot be empty');
+    }
+    if (documentIds.length === 0 || childChunkIds.length === 0) return [];
+
+    try {
+      const rows = await this.prisma.$queryRaw<ParentContextRecord[]>`
+        SELECT
+          d.id AS "documentId",
+          d.title,
+          d.source,
+          d."tenantId",
+          d.content AS "parentContent",
+          c.id AS "childChunkId",
+          c.content AS "childContent",
+          c."chunkIndex",
+          c.metadata
+        FROM "Document" d
+        INNER JOIN "DocumentChunk" c
+          ON c."sourceDocumentId" = d.id
+          AND c."tenantId" = d."tenantId"
+        WHERE d.id = ANY(${documentIds}::text[])
+          AND c.id = ANY(${childChunkIds}::text[])
+          AND d."tenantId" = ${tenantId}
+          AND d."isActive" = true
+      `;
+      return rows.map((row) => ({
+        ...row,
+        source: row.source ?? undefined,
+        chunkIndex: row.chunkIndex ?? undefined,
+      }));
+    } catch (error) {
+      throw new Error(
+        `Parent context lookup failed: ${error instanceof Error ? error.message : String(error)}`,
       );
     }
   }
