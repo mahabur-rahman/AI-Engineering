@@ -6,6 +6,7 @@
 import { Injectable, BadRequestException, Logger } from '@nestjs/common';
 import { PrismaClient } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
+import { performance } from 'node:perf_hooks';
 import { EmbeddingService } from './embedding.service';
 
 // =====================================================
@@ -34,6 +35,11 @@ export interface StoreDocumentRequest {
     chunkIndex?: number;
     metadata?: Record<string, unknown>;
   }>;
+}
+
+export interface SemanticSearchDiagnostics {
+  results: SearchResult[];
+  timingsMs: { embeddingGeneration: number; vectorSearch: number };
 }
 
 export interface ParentContextRecord {
@@ -308,6 +314,24 @@ export class VectorDbService {
     minSimilarity: number = 0,
     filters: { sourceDocumentId?: string } = {},
   ): Promise<SearchResult[]> {
+    return (
+      await this.semanticSearchWithDiagnostics(
+        query,
+        tenantId,
+        topK,
+        minSimilarity,
+        filters,
+      )
+    ).results;
+  }
+
+  async semanticSearchWithDiagnostics(
+    query: string,
+    tenantId: string,
+    topK: number = 5,
+    minSimilarity: number = 0,
+    filters: { sourceDocumentId?: string } = {},
+  ): Promise<SemanticSearchDiagnostics> {
     if (!query || query.trim().length === 0) {
       throw new BadRequestException('Query cannot be empty');
     }
@@ -324,10 +348,13 @@ export class VectorDbService {
       throw new BadRequestException('minSimilarity must be between 0 and 1');
     }
 
+    const embeddingStartedAt = performance.now();
     const embeddingResult = await this.embeddingService.generateEmbedding({
       text: query,
     });
-    return this.semanticSearchByEmbedding(
+    const embeddingGenerationMs = performance.now() - embeddingStartedAt;
+    const searchStartedAt = performance.now();
+    const results = await this.semanticSearchByEmbedding(
       embeddingResult.embedding,
       tenantId,
       topK,
@@ -335,6 +362,13 @@ export class VectorDbService {
       filters,
       query.length,
     );
+    return {
+      results,
+      timingsMs: {
+        embeddingGeneration: embeddingGenerationMs,
+        vectorSearch: performance.now() - searchStartedAt,
+      },
+    };
   }
 
   async semanticSearchByEmbedding(

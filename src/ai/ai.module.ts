@@ -10,6 +10,7 @@ import { RagService } from './rag/rag.service';
 import { MultiQueryService } from './rag/multi-query.service';
 import { HyDEService } from './rag/hyde.service';
 import { ParentContextService } from './rag/parent-context.service';
+import { RetrievalOrchestrator } from './rag/retrieval-orchestrator';
 
 @Module({
   imports: [VectorModule, RetrievalModule],
@@ -19,6 +20,7 @@ import { ParentContextService } from './rag/parent-context.service';
     MultiQueryService,
     HyDEService,
     ParentContextService,
+    RetrievalOrchestrator,
     { provide: Reranker, useClass: LlmRerankerService },
   ],
   controllers: [AiController, RagController],

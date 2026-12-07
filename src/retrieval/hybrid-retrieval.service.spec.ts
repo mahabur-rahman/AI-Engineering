@@ -22,9 +22,17 @@ const k = (id: string): KeywordResult => ({
   tenantId: 't',
 });
 
-const build = (vector: jest.Mock, keyword: jest.Mock) => {
+const build = (
+  vector: (...args: unknown[]) => Promise<SearchResult[]>,
+  keyword: (...args: unknown[]) => Promise<KeywordResult[]>,
+) => {
   const service = new HybridRetrievalService(
-    { semanticSearch: vector } as unknown as VectorDbService,
+    {
+      semanticSearchWithDiagnostics: jest.fn(async (...args: unknown[]) => ({
+        results: await vector(...args),
+        timingsMs: { embeddingGeneration: 1, vectorSearch: 2 },
+      })),
+    } as unknown as VectorDbService,
     { search: keyword } as unknown as KeywordRetrievalService,
   );
   return service;
@@ -71,6 +79,20 @@ describe('HybridRetrievalService', () => {
       jest.fn().mockResolvedValue([k('a')]),
     ).search('q', 't');
     expect(r.map((x) => x.chunkId)).toEqual(['a']);
+  });
+
+  it('reports a failed vector stage and the keyword fallback separately', async () => {
+    const diagnostics = await build(
+      jest.fn().mockRejectedValue(new Error('embedding down')),
+      jest.fn().mockResolvedValue([k('a')]),
+    ).searchWithDiagnostics('q', 't');
+    expect(diagnostics.stageStatus).toEqual({
+      vector: 'failed',
+      keyword: 'fallback',
+      fusion: 'success',
+    });
+    expect(diagnostics.timingsMs.vectorRetrieval).toBeGreaterThanOrEqual(0);
+    expect(diagnostics.timingsMs.keywordRetrieval).toBeGreaterThanOrEqual(0);
   });
 
   it('throws when both retrievers fail', async () => {

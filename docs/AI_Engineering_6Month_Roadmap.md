@@ -183,7 +183,7 @@ WEEK 3 **RAG Pipeline: Retrieval**
 
 Week 3 Day 5 HyDE implementation and terminal evaluation guide: [week3_day5.md](week3_day5.md).
 Week 3 Day 6 Parent-Document / Small-to-Big Retrieval implementation and verified manual checks: [week3_day6.md](week3_day6.md).
-Week 3 Day 7 Advanced Retrieval Integration, Evaluation & Optimization: [week3_day7.md](week3_day7.md) — concept study first; implementation begins only after concepts are completed.
+Week 3 Day 7 Advanced Retrieval Integration, Evaluation & Optimization: [week3_day7.md](week3_day7.md) — coding implemented; focused automated checks pass; manual API checks and benchmark pending.
 
 **কেন:** RAG দিয়ে AI তোমার নিজের ডেটা ব্যবহার করে উত্তর দিতে পারে — enterprise AI Engineering এর কেন্দ্রীয় স্কিল। 
 

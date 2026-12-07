@@ -2,6 +2,7 @@
 // vector (dense) + keyword (lexical/sparse) -> RRF fusion -> dedupe by chunk id -> final Top-K.
 
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
+import { performance } from 'node:perf_hooks';
 import { VectorDbService } from '../vectors/vector-db.service';
 import type { SearchResult } from '../vectors/vector-db.service';
 import { KeywordRetrievalService } from './keyword-retrieval.service';
@@ -12,6 +13,22 @@ import {
   type HybridResult,
   type KeywordResult,
 } from './retrieval.types';
+
+export interface HybridSearchDiagnostics {
+  results: HybridResult[];
+  timingsMs: {
+    embeddingGeneration: number;
+    vectorRetrieval: number;
+    keywordRetrieval: number;
+    fusion: number;
+    total: number;
+  };
+  stageStatus: {
+    vector: 'success' | 'failed' | 'fallback';
+    keyword: 'success' | 'failed' | 'fallback';
+    fusion: 'success';
+  };
+}
 
 @Injectable()
 export class HybridRetrievalService {
@@ -65,6 +82,15 @@ export class HybridRetrievalService {
     tenantId: string,
     overrides: Partial<HybridOptions> = {},
   ): Promise<HybridResult[]> {
+    return (await this.searchWithDiagnostics(query, tenantId, overrides))
+      .results;
+  }
+
+  async searchWithDiagnostics(
+    query: string,
+    tenantId: string,
+    overrides: Partial<HybridOptions> = {},
+  ): Promise<HybridSearchDiagnostics> {
     return this.searchInternal(query, query, tenantId, overrides);
   }
 
@@ -74,6 +100,22 @@ export class HybridRetrievalService {
     queryEmbedding: number[],
     overrides: Partial<HybridOptions> = {},
   ): Promise<HybridResult[]> {
+    return (
+      await this.searchWithEmbeddingDiagnostics(
+        keywordQuery,
+        tenantId,
+        queryEmbedding,
+        overrides,
+      )
+    ).results;
+  }
+
+  async searchWithEmbeddingDiagnostics(
+    keywordQuery: string,
+    tenantId: string,
+    queryEmbedding: number[],
+    overrides: Partial<HybridOptions> = {},
+  ): Promise<HybridSearchDiagnostics> {
     return this.searchInternal(
       keywordQuery,
       keywordQuery,
@@ -89,7 +131,7 @@ export class HybridRetrievalService {
     tenantId: string,
     overrides: Partial<HybridOptions>,
     queryEmbedding?: number[],
-  ): Promise<HybridResult[]> {
+  ): Promise<HybridSearchDiagnostics> {
     if (!vectorQuery?.trim() || !keywordQuery?.trim()) {
       throw new BadRequestException('Query cannot be empty');
     }
@@ -98,30 +140,53 @@ export class HybridRetrievalService {
     }
     const options = this.resolveOptions(overrides);
 
-    const [vectorOutcome, keywordOutcome] = await Promise.allSettled([
-      queryEmbedding
-        ? this.vectorDb.semanticSearchByEmbedding(
-            queryEmbedding,
-            tenantId,
-            options.vectorTopK,
-            options.similarityThreshold,
-            options.filters,
-            vectorQuery.length,
-          )
-        : this.vectorDb.semanticSearch(
-            vectorQuery,
-            tenantId,
-            options.vectorTopK,
-            options.similarityThreshold,
-            options.filters,
-          ),
-      this.keywordRetrieval.search(
+    const totalStartedAt = performance.now();
+    let embeddingGenerationMs = 0;
+    let vectorRetrievalMs = 0;
+    let vectorSearchTimingProvided = false;
+    let keywordRetrievalMs = 0;
+    const vectorStartedAt = performance.now();
+    const vectorPromise = (async () => {
+      if (queryEmbedding) {
+        return this.vectorDb.semanticSearchByEmbedding(
+          queryEmbedding,
+          tenantId,
+          options.vectorTopK,
+          options.similarityThreshold,
+          options.filters,
+          vectorQuery.length,
+        );
+      }
+      const diagnostics = await this.vectorDb.semanticSearchWithDiagnostics(
+        vectorQuery,
+        tenantId,
+        options.vectorTopK,
+        options.similarityThreshold,
+        options.filters,
+      );
+      embeddingGenerationMs = diagnostics.timingsMs.embeddingGeneration;
+      vectorRetrievalMs = diagnostics.timingsMs.vectorSearch;
+      vectorSearchTimingProvided = true;
+      return diagnostics.results;
+    })().finally(() => {
+      if (vectorSearchTimingProvided) return;
+      vectorRetrievalMs = performance.now() - vectorStartedAt;
+    });
+    const keywordStartedAt = performance.now();
+    const keywordPromise = this.keywordRetrieval
+      .search(
         keywordQuery,
         tenantId,
         options.keywordTopK,
         options.keywordMinScore,
         options.filters,
-      ),
+      )
+      .finally(() => {
+        keywordRetrievalMs = performance.now() - keywordStartedAt;
+      });
+    const [vectorOutcome, keywordOutcome] = await Promise.allSettled([
+      vectorPromise,
+      keywordPromise,
     ]);
 
     // Invalid input is the caller's fault, not a retrieval outage: surface it.
@@ -161,16 +226,20 @@ export class HybridRetrievalService {
       );
     }
 
+    const fusionStartedAt = performance.now();
     const fused = reciprocalRankFusion(
       vectorResults,
       keywordResults,
       options.rrfK,
       options.finalTopK,
     );
+    const fusionMs = performance.now() - fusionStartedAt;
+    const totalMs = performance.now() - totalStartedAt;
 
     this.logger.log(
       `hybrid tenantId=${tenantId} queryLength=${vectorQuery.length} keywordQueryLength=${keywordQuery.length} vectorTopK=${options.vectorTopK} keywordTopK=${options.keywordTopK} ` +
         `finalTopK=${options.finalTopK} threshold=${options.similarityThreshold} rrfK=${options.rrfK} ` +
+        `embeddingLatencyMs=${embeddingGenerationMs} vectorLatencyMs=${vectorRetrievalMs} keywordLatencyMs=${keywordRetrievalMs} fusionLatencyMs=${fusionMs} totalLatencyMs=${totalMs} ` +
         `vectorCount=${vectorResults.length} keywordCount=${keywordResults.length} finalCount=${fused.length} ` +
         `selected=${fused
           .map(
@@ -180,7 +249,31 @@ export class HybridRetrievalService {
           .join(',')}`,
     );
 
-    return fused;
+    return {
+      results: fused,
+      timingsMs: {
+        embeddingGeneration: embeddingGenerationMs,
+        vectorRetrieval: vectorRetrievalMs,
+        keywordRetrieval: keywordRetrievalMs,
+        fusion: fusionMs,
+        total: totalMs,
+      },
+      stageStatus: {
+        vector:
+          vectorOutcome.status === 'rejected'
+            ? 'failed'
+            : keywordOutcome.status === 'rejected'
+              ? 'fallback'
+              : 'success',
+        keyword:
+          keywordOutcome.status === 'rejected'
+            ? 'failed'
+            : vectorOutcome.status === 'rejected'
+              ? 'fallback'
+              : 'success',
+        fusion: 'success',
+      },
+    };
   }
 }
 

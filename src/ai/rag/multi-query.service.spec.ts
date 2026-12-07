@@ -101,7 +101,12 @@ describe('mergeMultiQueryResults', () => {
       [
         [result('shared', { pageNumber: 2 }), result('first-only')],
         [
-          result('shared', { vectorScore: 0.9, keywordScore: 0.3 }),
+          result('shared', {
+            content: 'conflicting text should not replace first source data',
+            pageNumber: 99,
+            vectorScore: 0.9,
+            keywordScore: 0.3,
+          }),
           result('second-only'),
         ],
       ],
@@ -113,6 +118,7 @@ describe('mergeMultiQueryResults', () => {
       chunkId: 'shared',
       documentId: 'doc-shared',
       pageNumber: 2,
+      content: 'content shared',
       vectorScore: 0.9,
       keywordScore: 0.3,
       queryRanks: [1, 1],
@@ -132,5 +138,24 @@ describe('mergeMultiQueryResults', () => {
     );
     expect(merged).toHaveLength(2);
     expect(merged.every((item) => item.queryRanks.length > 0)).toBe(true);
+  });
+
+  it('rejects a chunk ID whose tenant or parent document conflicts across result sets', () => {
+    expect(() =>
+      mergeMultiQueryResults(
+        [
+          [result('shared')],
+          [result('shared', { documentId: 'another-parent' })],
+        ],
+        10,
+      ),
+    ).toThrow('Conflicting identity metadata for retrieval chunk shared');
+
+    expect(() =>
+      mergeMultiQueryResults(
+        [[result('shared')], [result('shared', { tenantId: 'tenant-b' })]],
+        10,
+      ),
+    ).toThrow('Conflicting identity metadata for retrieval chunk shared');
   });
 });

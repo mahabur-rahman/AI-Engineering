@@ -1,221 +1,326 @@
-# Week 3 — Day 7
+# Week 3 — Day 7: Advanced Retrieval Integration, Evaluation & Optimization
 
-## Advanced Retrieval Integration, Evaluation & Optimization
+**Phase:** Coding and focused automated verification are complete. Manual API checks and the live benchmark are still pending, so no live retrieval-quality comparison is claimed.
 
-**আজকের লক্ষ্য:** Week 3-এর retrieval techniques একসাথে কীভাবে কাজ করে তা বোঝা, existing implementation-এর integration gap ঠিক করা, এবং verified relevance labels দিয়ে repeatable retrieval benchmark তৈরি করা।
+## Project inspection and design
 
-**Workflow:** প্রথমে concepts study হবে। User concepts শেষ হয়েছে নিশ্চিত না করা পর্যন্ত Day 7 coding শুরু হবে না। এই document-এ coding scope ও বর্তমান implementation-এর অবস্থা রাখা হয়েছে; এগুলো coding সম্পন্ন হয়েছে এমন দাবি নয়।
-
-## Concept Study
-
-### A. Retrieval Orchestration
-
-1. Retrieval orchestrator কী এবং কেন দরকার?
-2. Orchestrator বনাম retrieval strategy service
-3. Query processing ও strategy selection
-4. Vector retrieval বনাম hybrid retrieval
-5. Query expansion ও multi-query retrieval
-6. HyDE retrieval এবং hypothetical text কেন evidence নয়
-7. Candidate merging, deduplication ও score/metadata preservation
-8. Reranking এবং parent expansion-এর সঠিক ক্রম
-9. Context assembly ও final answer generation
-10. Original query, tenant filter ও metadata filter ধরে রাখা
-
-### B. Strategy Selection and Configuration
-
-11. সব strategy প্রতিটি request-এ চালালে latency কেন বাড়ে?
-12. Request-level option বনাম environment default
-13. Fallback strategy-ও কীভাবে একই tenant boundary মানবে
-14. Backward-compatible API design
-15. Strategy unavailable হলে সঠিকভাবে limitation প্রকাশ
-
-### C. Retrieval Evaluation
-
-16. Retrieval quality বনাম generated-answer quality
-17. Ground truth, evaluation query, relevant document এবং relevance grade
-18. Precision@K
-19. Recall@K
-20. Mean Reciprocal Rank (MRR)
-21. Discounted Cumulative Gain ও nDCG@K
-22. Empty results ও no-relevant-document query metric-এ কীভাবে handle হয়
-23. Document-level বনাম chunk-level relevance
-24. Same query ও same labels দিয়ে fair strategy comparison
-25. ছোট synthetic fixture-এর সীমাবদ্ধতা
-
-### D. Benchmark and Optimization
-
-26. Vector, hybrid, hybrid+reranker, multi-query, HyDE, parent-child ও combined pipeline তুলনা
-27. Candidate count বনাম final result count
-28. Recall–precision trade-off
-29. Latency–quality trade-off
-30. Average latency, warm-up এবং local model variance
-31. Evidence ছাড়া quality improvement claim না করা
-32. Retrieval noise ও unsupported query detection
-
-### E. Failure Handling and Observability
-
-33. Query generation, HyDE, vector/keyword retrieval ও reranker failure
-34. Partial failure বনাম complete retrieval failure
-35. Empty results, invalid configuration ও timeout
-36. Parent lookup fallback
-37. Query generation time, retrieval time, reranking time, parent expansion time, context time ও total time
-38. Stage counts, request correlation এবং sensitive log data এড়ানো
-
-## Interview Review (সর্বোচ্চ ৫টি)
-
-Concept study-এর পরে চাইলে প্রশ্নগুলো একবারে একটি করে দেখা হবে। `next` বললে পরের unanswered প্রশ্ন:
-
-1. Retrieval orchestrator কীভাবে existing retrieval services coordinate করে, এবং original query ও tenant isolation কীভাবে ধরে রাখে?
-2. Vector, hybrid, multi-query, HyDE, reranking ও parent expansion কি একই request-এ সবসময় চালানো উচিত? কেন?
-3. Precision@K, Recall@K, MRR ও nDCG@K কী মাপে, এবং কোন ground truth লাগে?
-4. No-relevant-document query ও empty retrieval result metric-এ কীভাবে handle করবে?
-5. Retrieval strategy-র quality ও latency fairভাবে compare করতে benchmark কীভাবে design করবে?
-
-## Existing Project Snapshot (Code Inspection: 2026-12-07)
-
-### Current `/ask` flow
+| Existing capability | Implementation and reuse                                                                                                                                        |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Vector search       | `VectorDbService`, `EmbeddingService`, pgvector cosine distance (`score = 1 - distance`); tenant-scoped.                                                        |
+| Keyword search      | `KeywordRetrievalService` uses PostgreSQL full-text search and `ts_rank_cd`; it is not a separate BM25 engine.                                                  |
+| Hybrid              | `HybridRetrievalService` runs vector and keyword search concurrently and reuses reciprocal-rank fusion (RRF).                                                   |
+| Multi-query         | `MultiQueryService` keeps the original query and generates alternatives only when enabled and `queryCount > 1`. No duplicate query-expansion service was added. |
+| HyDE                | `HyDEService` embeds hypothetical text for retrieval only; real stored chunks remain the evidence. Failures fall back to the original-query embedding.          |
+| Reranking           | Existing `Reranker` operates after merge with the original question; failure preserves incoming retrieval order.                                                |
+| Parent-child        | Existing `Document`/`DocumentChunk` and `ParentContextService`; bounded parent expansion happens after reranking.                                               |
+| Context/answer      | Existing context builder and `AiService` prompt are retained.                                                                                                   |
 
 ```text
-POST /ask
-  → RagService validates original question, tenant, K values and flags
-  → MultiQueryService creates original + query variants (queryCount, default 3)
-  → optional HyDEService generates an embedding in parallel
-  → HybridRetrievalService searches every query (vector + PostgreSQL FTS + RRF)
-  → optional HyDE embedding is searched through the hybrid service
-  → mergeMultiQueryResults deduplicates by child chunk and preserves scores/ranks
-  → Reranker scores candidates using the original question; fallback keeps retrieval order
-  → optional ParentContextService expands/deduplicates parent content after reranking
-  → buildRetrievedContext applies the character limit and deduplicates content
-  → existing prompt generates an answer from stored context
+POST /ask → validate original query/tenant/filter → optional multi-query generation
+          → optional HyDE preparation (parallel) → selected vector/hybrid searches
+          → RRF merge/dedupe → optional rerank → optional parent expansion
+          → bounded context assembly → existing grounded answer generation
 ```
 
-Existing services are in `RagService`, `MultiQueryService`, `HyDEService`, `HybridRetrievalService`, `Reranker`, `ParentContextService`, and `buildRetrievedContext`. There is **no standalone Retrieval Orchestrator** yet. Day 7 should extract orchestration only if a separate service materially clarifies ownership; do not create a duplicate pipeline or change `/ask` response incompatibly.
+HyDE and multi-query preparations can run in parallel; the HyDE embedding adds a retrieval result set before merge. Defaults preserve the earlier flow: hybrid + multi-query + reranker on; HyDE and parent expansion off. `queryCount:1` makes multi-query generation skip its LLM call. Tenant and optional `sourceDocumentId` filters apply to vector, keyword and HyDE search. Incompatible raw scores are not added: retrieval legs use RRF ranks, while source records keep raw vector/keyword scores separately.
 
-### Implemented strategies and real controls
+## `/ask` API and settings
 
-| Capability | Current implementation/control | Current limitation to resolve or document |
-| --- | --- | --- |
-| Vector search | `VectorDbService.semanticSearch`; `POST /vectors/search` | `/ask` does not expose a vector-only strategy selector. |
-| Hybrid search | `KeywordRetrievalService` PostgreSQL FTS + `HybridRetrievalService` RRF; `POST /retrieval/hybrid` | `/ask` currently always uses hybrid retrieval. `similarityThreshold` filters vector results only; keyword results have their own `keywordMinScore`. |
-| Multi-query | `MultiQueryService`; `/ask` `queryCount` (1–5, default 3) | No separate query-expansion service/flag; query generation failure already falls back to the original query. |
-| HyDE | `HyDEService`; `/ask` `useHyde`, default `HYDE_ENABLED=false` | HyDE is combined with the normal multi-query/hybrid branch, not an isolated strategy switch. Hypothetical text is not a source. |
-| Reranking | Existing `Reranker` runs after candidate merging in `/ask` | It is not currently request-configurable/off in `/ask`; on failure it keeps retrieval order. |
-| Parent-child | `ParentContextService`; `/ask` `expandParentContext`, `maxExpandedParents`; env defaults below | It runs after reranking; Day 6 manual test was subsequently confirmed on 2026-12-06. |
-| Context | `buildRetrievedContext`; `/ask` `maxContextChars` | Character limit is the actual control; do not label it a token limit. |
+POST endpoints use Nest's default HTTP **201** success status. `/ask` keeps `answer` and `sources`, with additive `retrieval` metadata.
 
-Relevant `/ask` request options already present: `topK`, `candidateTopK`, `vectorTopK`, `keywordTopK`, `rrfK`, `similarityThreshold` (legacy alias `minSimilarity`), `maxContextChars`, `queryCount`, `useHyde`, `expandParentContext`, and `maxExpandedParents`. Tenant ID is required. Do not add duplicate config names.
+| Body field                                                                    | Supported values / behavior                                                                         |
+| ----------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `question`, `tenantId`                                                        | Required non-empty strings.                                                                         |
+| `retrievalStrategy`                                                           | `vector` or `hybrid`; defaults to `RETRIEVAL_STRATEGY=hybrid`.                                      |
+| `useMultiQuery`, `useHyde`, `useReranker`, `expandParentContext`              | Optional boolean request overrides.                                                                 |
+| `queryCount`                                                                  | 1–5 (includes original query), default 3.                                                           |
+| `topK`, `candidateTopK`                                                       | 1–20 and 1–100 respectively; candidate K must be >= final K.                                        |
+| `vectorTopK`, `keywordTopK`, `rrfK`, `similarityThreshold`, `keywordMinScore` | Existing retrieval settings; threshold filters vector results, keyword minimum filters FTS results. |
+| `sourceDocumentId`                                                            | Optional metadata filter on both hybrid search legs and parent lookup.                              |
+| `expandParentContext`, `maxExpandedParents`, `maxContextChars`                | Parent expansion toggle, parent limit 1–20; context limit is characters (default 6000), not tokens. |
 
-Existing environment defaults in `.env.example`: `HYDE_ENABLED`, `HYDE_NUM_PREDICT`, `HYDE_TIMEOUT_MS`, `PARENT_CONTEXT_ENABLED`, `PARENT_CONTEXT_MAX_PARENTS`. Hybrid defaults in `retrieval.types.ts`: vector/keyword topK 10, final topK 5, similarity threshold 0.5, keyword minimum score 0, RRF K 60. Reranker has no request-level enable flag today.
+| Environment setting      | Default                                                   |
+| ------------------------ | --------------------------------------------------------- |
+| `RETRIEVAL_STRATEGY`     | `hybrid`                                                  |
+| `MULTI_QUERY_ENABLED`    | `true`                                                    |
+| `RERANKER_ENABLED`       | `true`                                                    |
+| `HYDE_ENABLED`           | `false` (`HYDE_NUM_PREDICT=180`, `HYDE_TIMEOUT_MS=15000`) |
+| `PARENT_CONTEXT_ENABLED` | `false` (`PARENT_CONTEXT_MAX_PARENTS=3`)                  |
 
-### Current failure behavior
+Environment booleans must be `true` or `false`; an unknown environment strategy is a server configuration error. An invalid request strategy returns HTTP 400. Disabled stages skip their optional service call and report `skipped`.
 
-- Multi-query generation failure falls back to original query.
-- HyDE generation/embedding failure falls back to original-query embedding; regular retrieval can still succeed.
-- Hybrid search tolerates one of vector or keyword retrieval failing; both failing is an error.
-- All multi-query retrieval attempts failing returns a controlled service-unavailable response; reranker failure keeps retrieval ordering.
-- Parent lookup failure falls back to child chunks; missing/legacy parent content also keeps child context.
-- Empty context returns the existing “I do not know based on the provided context.” response.
-- Final answer generation failure is returned as a gateway error.
-- Retrieval and parent SQL paths are tenant-scoped. Preserve tenant constraints on every new path and fallback.
+`retrieval` returns `requestId`, selected strategy, `strategiesUsed`, fallback metadata, `stageStatus` and `timingsMs`. Normal query embedding is `queryEmbeddingGeneration`; HyDE LLM generation is `hydeGeneration`, and HyDE embedding is `embeddingGeneration`. `sources` preserve chunk/document/tenant IDs, vector/keyword/fused/reranker scores and ranks, query match metadata, and parent/child references when applicable.
 
-### Current observability
+## Candidate merging and metrics
 
-`RagService` logs query-generation duration, total retrieval duration, candidate count, rerank duration, ranked count, fallback use, context character count and source count. Hybrid logs vector/keyword/fused counts and ranks. HyDE logs generation/embedding success or fallback reason. It does **not** yet report separate vector, keyword, candidate-fusion, parent-expansion, context-assembly and total-retrieval stage durations in a consistent benchmark record; request correlation is not currently propagated. Avoid logging query text, hypothetical text or document contents when adding timing.
+- Deduplication key: stable `chunkId`. Same chunk ID with conflicting tenant or parent document IDs throws rather than mixing identities. First occurrence retains descriptive metadata; defined score/rank aggregation preserves the best value. `candidateTopK` applies after merge; `topK` applies after reranking/fallback.
+- RRF combines ranks from different search/query result sets; raw scores from vector, keyword and reranker are not treated as comparable. Original per-query scores/ranks remain available.
+- Metrics use document-level labels (retrieved child chunks map to the source document; duplicate documents count once). Candidate chunk count, final chunk count and final unique-document count are separate.
+- `P@K = relevant-in-first-K / K`; denominator stays K if fewer than K results were returned. Labeled cases with no relevant hit score zero. No-ground-truth-relevant cases return `null` (n/a), while unsupported-query retrieval noise is separately counted.
+- MRR is macro-averaged reciprocal rank across labeled queries. nDCG uses graded gain `2^grade - 1`, discount `log2(rank + 1)`, and ideal DCG normalization; zero ideal DCG returns `null`. Grades must be finite in [0,30].
 
-### Existing evaluation and benchmark code
+### Ground-truth data
 
-- `src/ai/rag/evaluation/eval-dataset.ts` has two fixture documents and seven answer-quality cases.
-- `rag-evaluator.ts` checks expected answer phrases, expected source title and unsupported/no-context cases. Its current `grounded` value is **not a full groundedness check**: any non-empty source list is treated as grounded. Day 7 must not report this as proof of faithfulness.
-- `npm run eval:rag` tests answer behavior through `RagService`; it does not calculate Precision@K, Recall@K, MRR or nDCG. It uses a fixed `eval-tenant` and currently appends seed documents without cleanup; review/fix tenant isolation before using it repeatedly.
-- Existing `npm run compare:retrieval`, `compare:hybrid`, `compare:rerank`, `compare:multi-query`, and `compare:hyde` scripts are separate comparisons with different labels/metrics. Some use fixed tenant IDs and delete rows for that tenant; do not treat them as a unified safe benchmark or run against a tenant containing user data.
-- `compare:hyde` uses a unique generated tenant and reports a small fixture’s Recall@5, precision, unsupported-query noise and mean latency. It does not include parent-child results or the requested rank metrics.
-- No verified aggregate Week 3 Day 7 benchmark results exist. Do not invent results or claim one strategy is better.
+The benchmark reuses the two existing Week 2 sample documents in [eval-dataset.ts](/home/mahabur/Desktop/AI-Engineering/src/ai/rag/evaluation/eval-dataset.ts): Refund Policy and Support Contact. Seven fixed queries cover refund policy, support, one two-source query with manual grades 3 and 2, and two unsupported questions. Each source label includes an evidence phrase; startup validation checks source title, phrase presence, unique label, and grade. Labels are assigned from source text, never generated answers or retrieval output.
 
-## Day 7 Coding Scope (After Concept Study)
+This small dataset is for repeatable local comparisons, not a production benchmark. No live result or superiority claim is made until the CLI is run.
 
-### 1. Retrieval orchestration and compatibility
+## Benchmark CLI
 
-- Inspect current API/config again before coding.
-- Create/extend one orchestration layer around existing services only if it removes current coupling without duplicating retrieval logic.
-- Keep the original user query for reranking and answer generation; preserve each strategy query separately for retrieval.
-- Add explicit strategy selection only where backed by an implemented service. Defaults must preserve existing `/ask` behavior.
-- Carry tenant ID, source filters, scores, ranks, child/parent IDs and fallback metadata through merge and response.
-- Do not run HyDE, query generation, reranking or parent expansion when that strategy is explicitly disabled.
-
-### 2. Repeatable retrieval evaluation
-
-- Extend existing evaluation infrastructure or add one dedicated retrieval benchmark entry point. Keep it separate from production answer generation.
-- Reuse the existing fixture documents only after verifying their text. Add relevance labels only after checking each expected source against those documents; do not derive ground truth from the strategy output.
-- Store source-title labels in the fixture and map them to freshly ingested document IDs at run time. Use an isolated, unique benchmark tenant per run, and only clean rows owned by that run.
-- Use the same query set, relevance labels, K values, filters and tenant corpus for every strategy.
-- Evaluate at document level by mapping each retrieved child chunk to its known seeded document; deduplicate multiple chunks from the same document before computing document-ranking metrics. Record child candidate counts separately. Parent expansion should not make extra child candidates appear.
-- For queries with known relevant documents: compute P@K (`relevant in first K / K`), Recall@K (`relevant retrieved / all labeled relevant`), reciprocal rank of first relevant result, and binary nDCG@K. For a query with no relevant labels, report retrieval noise separately and mark ranking metrics `n/a`; for a labeled query with no hits, metrics are zero. Document the chosen macro averaging rule in code and output.
-- Report candidate count, final unique-document count, mean latency, and preferably p50 latency. Exclude final LLM answer-generation time from retrieval strategy latency; report it separately if end-to-end RAG is measured.
-- Print per-strategy/per-query results and an aggregate summary; no quality claim until the run produces evidence.
-
-Minimum strategy matrix, limited to paths that can be executed:
-
-1. Basic vector search.
-2. Hybrid search.
-3. Hybrid search + reranking.
-4. Multi-query hybrid retrieval.
-5. HyDE retrieval (clearly state that current production path also runs multi-query unless isolated mode is implemented).
-6. Parent-child expansion after child retrieval/reranking.
-7. Combined advanced pipeline using supported switches.
-
-### 3. Stage timing and safe fallback
-
-Record query processing, query generation, vector retrieval, keyword retrieval, candidate merging, reranking, parent expansion, context assembly and total retrieval duration where measurable. Retain existing fallback rules, expose meaningful fallback status in logs/benchmark records, and never fall back across tenants or use generated HyDE content as evidence.
-
-## Automated Test Checklist
-
-1. Orchestration uses only enabled strategies and preserves the original query.
-2. Request/env strategy configuration defaults, overrides and invalid values.
-3. Candidate merge/dedup preserves tenant and source/score metadata.
-4. Reranker order and fallback; parent expansion after reranking and dedup.
-5. Tenant isolation across normal and fallback retrieval paths.
-6. Empty results, no-label evaluation queries, and strategy failures/timeouts.
-7. P@K, Recall@K, MRR and nDCG@K formulas, including empty and no-relevant cases.
-8. Benchmark strategies use identical queries/labels/K and unique tenant fixtures.
-9. Stage latency is non-negative and associated with the correct stage.
-10. Existing `/ask` callers and response fields remain backward compatible.
-
-## Manual Terminal Guide (Finalize After Coding)
-
-Project uses PostgreSQL/pgvector, local Ollama, and the backend. Existing backend start command is `npm run start:dev`; existing health/model routes are `GET /vectors/health` and `GET /vectors/models`. Existing endpoints include `POST /vectors/search`, `POST /retrieval/hybrid`, and `POST /ask`.
-
-Current scripts present in `package.json`:
+PostgreSQL/pgvector and Ollama must be running; `AppModule` loads `.env.local`.
 
 ```bash
-npm run eval:rag
-npm run compare:retrieval
-npm run compare:hybrid
-npm run compare:rerank
-npm run compare:multi-query
-npm run compare:hyde
+cd ~/Desktop/AI-Engineering
+npm run benchmark:retrieval
 ```
 
-These are **existing, separate scripts**, not the Day 7 unified benchmark. Several seed or delete fixed tenant rows, so inspect/fix their isolation before asking the user to run them. Day 7 coding must add the exact unified benchmark command and document its flags only after the actual CLI is implemented. Then add real HTTP requests for supported strategy switches, fallback cases, parent expansion and response/log latency checks. No planned endpoint/property/command in this document should be presented as currently runnable.
+Optional settings:
 
-## Documentation Synchronization
-
-- This file is the single Day 7 concept, coding, evaluation and manual-testing spec; no duplicate progress tracker is being created.
-- The roadmap links here and records only the current phase.
-- Week 2 Day 7 remains the baseline answer-quality evaluation reference; Day 7 extends retrieval evaluation without claiming its current simple groundedness heuristic is sufficient.
-- Week 3 Days 1–6 remain their implementation history. Current integration facts and known gaps above were checked against source code on 2026-12-07.
-- After implementation, update this file with changed files, exact configuration/API, benchmark results if actually run, test/build/lint/type-check output, and verified manual commands/results.
-
-## Current Workflow and Status
-
-```text
-Docs synchronized
-  → Bangla concept study (before coding)
-  → user confirms concepts complete
-  → optional Top 5 interview review, one at a time
-  → Day 7 implementation begins
-  → automated evaluation/tests, typecheck, lint, build
-  → user runs manual terminal guide
-  → record observed benchmark and limitations
+```bash
+npm run benchmark:retrieval -- --k=5 --warmups=1 --repeats=2
 ```
 
-**Current status:** Day 7 source/docs inspection and this implementation/evaluation plan are complete. Concept study is next. **No Day 7 code, benchmark results, or tests have been added or claimed.**
+`k` 1–20, warmups 0–3, repeats 1–10. Seven implemented strategies run over the same queries, labels, tenant, K, threshold and fixture corpus: vector, hybrid, hybrid+reranker, multi-query hybrid, HyDE hybrid, parent-child and combined. Output has per-query metrics, aggregate P/R/MRR/nDCG, latency mean/p50, candidate/final counts, per-stage outcomes/fallback counts, and failure state. Answer generation time is excluded. Failures are reported as failed/partial and later strategy comparisons continue; unregistered strategies have a separate unavailable status.
+
+Every run prints and uses a fresh `day7-benchmark-<UUID>` tenant. `finally` deletes only `Document` rows for that tenant (children cascade-delete). Let the process finish for cleanup. If interrupted, use only the printed run tenant ID when inspecting/cleaning data.
+
+## Manual terminal verification
+
+No migration is required. These commands use real controller paths/request fields. Start the required dependencies first.
+
+### 1. Start PostgreSQL/Ollama and backend
+
+If PostgreSQL is stopped:
+
+```bash
+cd ~/Desktop/AI-Engineering
+docker compose up -d postgres
+docker compose ps
+```
+
+The Compose file starts PostgreSQL as `postgres` with password `postgres_password`, while `.env.example` shows a local `mahabur` role. Use the database already configured in `.env.local`; if you use this Compose service, make sure the local `DATABASE_URL` credentials match its configured role/password.
+
+Check Ollama models with `ollama list`. If missing, sample project models can be installed locally:
+
+```bash
+ollama pull nomic-embed-text
+ollama pull llama3.2:3b
+```
+
+Terminal 1:
+
+```bash
+cd ~/Desktop/AI-Engineering
+npm run start:dev
+```
+
+Terminal 2:
+
+```bash
+curl -i http://localhost:3000/vectors/health
+curl -i http://localhost:3000/vectors/models
+```
+
+Expected: HTTP 200 for both; health shows `ollamaRunning:true`, model route shows the embedding model from `.env.local`.
+
+### 2. Ingest a multi-chunk parent fixture
+
+Run in Terminal 2 and keep the shell open; the tenant variable is reused below:
+
+```bash
+TENANT="week3-day7-manual-$(date +%s)"
+echo "$TENANT"
+curl -i -X POST http://localhost:3000/vectors/ingest \
+  -H 'Content-Type: application/json' \
+  -d "{\"title\":\"Week 3 Day 7 retrieval fixture\",\"tenantId\":\"$TENANT\",\"source\":\"week3-day7-manual.txt\",\"content\":\"Refund policy: customers may request a refund within 30 days from the billing page. Refund requests are reviewed within five business days by the billing team. For billing support, contact the team through the help center. Support responses are typically sent within 24 hours on business days.\n\nTechnical support policy: for technical issues, contact support through the help center. Include the error code and account email when reporting a problem. Support responses are typically sent within 24 hours on business days.\n\nAccount access policy: users can reset a forgotten password from the sign-in page by selecting forgot password. A reset link is sent to the email address on the account. The link expires after one hour.\n\nBilling policy: invoice copies are available from the billing page. Contact the billing team through the help center if an invoice total looks incorrect.\"}"
+```
+
+Expected: HTTP 201 and JSON `documentId`, `chunkCount`, success message. Save the returned document ID if you want to add `"sourceDocumentId":"PASTE_ID"` to an `/ask` request. The multi-paragraph document exceeds one chunk.
+
+### 3. Test standalone vector and hybrid endpoints
+
+Vector (`POST /vectors/search`, HTTP 201):
+
+```bash
+curl -i -X POST http://localhost:3000/vectors/search \
+  -H 'Content-Type: application/json' \
+  -d "{\"query\":\"refund requests reviewed business days\",\"tenantId\":\"$TENANT\",\"topK\":5,\"similarityThreshold\":0}"
+```
+
+Expect `results[]` with `chunkId`, `documentId`, `tenantId`, `score`, `content`, and `noRelevantContext:false` when a match exists.
+
+Hybrid (`POST /retrieval/hybrid`, HTTP 201):
+
+```bash
+curl -i -X POST http://localhost:3000/retrieval/hybrid \
+  -H 'Content-Type: application/json' \
+  -d "{\"query\":\"refund requests reviewed business days\",\"tenantId\":\"$TENANT\",\"vectorTopK\":10,\"keywordTopK\":10,\"finalTopK\":5,\"similarityThreshold\":0.4,\"keywordMinScore\":0}"
+```
+
+Expect `options`, `results[]`, ranks, and `fusedScore` (RRF); keyword results may be empty for paraphrased wording.
+
+### 4. Test `/ask` strategies
+
+All examples return HTTP 201. Look at `answer`, `sources`, and `retrieval`. With empty sources, expect the existing abstention answer and no answer-generation LLM call.
+
+**Vector only:**
+
+```bash
+curl -i -X POST http://localhost:3000/ask \
+  -H 'Content-Type: application/json' \
+  -d "{\"question\":\"How many business days does refund review take?\",\"tenantId\":\"$TENANT\",\"retrievalStrategy\":\"vector\",\"useMultiQuery\":false,\"useHyde\":false,\"useReranker\":false,\"expandParentContext\":false,\"queryCount\":1,\"candidateTopK\":10,\"topK\":3}"
+```
+
+Expect `strategiesUsed:["vector"]`, `retrievalStrategy:"vector"`, keyword status `skipped`.
+
+**Hybrid only:**
+
+```bash
+curl -i -X POST http://localhost:3000/ask \
+  -H 'Content-Type: application/json' \
+  -d "{\"question\":\"How many business days does refund review take?\",\"tenantId\":\"$TENANT\",\"retrievalStrategy\":\"hybrid\",\"useMultiQuery\":false,\"useHyde\":false,\"useReranker\":false,\"queryCount\":1,\"candidateTopK\":10,\"topK\":3}"
+```
+
+Expect `strategiesUsed:["hybrid"]` and source vector/keyword scores/ranks.
+
+**Reranking** (HTTP 201):
+
+```bash
+curl -i -X POST http://localhost:3000/ask \
+  -H 'Content-Type: application/json' \
+  -d "{\"question\":\"How many business days does refund review take?\",\"tenantId\":\"$TENANT\",\"retrievalStrategy\":\"hybrid\",\"useMultiQuery\":false,\"useHyde\":false,\"useReranker\":true,\"queryCount\":1,\"candidateTopK\":10,\"topK\":3}"
+```
+
+Expect source `rerankerScore`/`rerankerRank`, `stageStatus.reranking:"success"`, and non-negative `timingsMs.reranking`. It makes an extra local LLM call.
+
+**Multi-query** (HTTP 201):
+
+```bash
+curl -i -X POST http://localhost:3000/ask \
+  -H 'Content-Type: application/json' \
+  -d "{\"question\":\"How many business days does refund review take?\",\"tenantId\":\"$TENANT\",\"retrievalStrategy\":\"hybrid\",\"useMultiQuery\":true,\"useHyde\":false,\"useReranker\":false,\"queryCount\":3,\"candidateTopK\":10,\"topK\":3}"
+```
+
+Expect `multiQueryEnabled:true`, query-generation timing, and source `matchedQueryCount`, `queryRanks`, `queryScores`.
+
+**HyDE** (HTTP 201):
+
+```bash
+curl -i -X POST http://localhost:3000/ask \
+  -H 'Content-Type: application/json' \
+  -d "{\"question\":\"How many business days does refund review take?\",\"tenantId\":\"$TENANT\",\"retrievalStrategy\":\"hybrid\",\"useMultiQuery\":false,\"useHyde\":true,\"useReranker\":false,\"queryCount\":1,\"candidateTopK\":10,\"topK\":3}"
+```
+
+Expect `hydeEnabled:true`, HyDE fallback metadata, `timingsMs.queryEmbeddingGeneration`, `timingsMs.hydeGeneration`, and `timingsMs.embeddingGeneration`. Sources still point to stored documents.
+
+**Parent expansion** (HTTP 201):
+
+```bash
+curl -i -X POST http://localhost:3000/ask \
+  -H 'Content-Type: application/json' \
+  -d "{\"question\":\"How many business days does refund review take?\",\"tenantId\":\"$TENANT\",\"retrievalStrategy\":\"hybrid\",\"useMultiQuery\":false,\"useHyde\":false,\"useReranker\":false,\"queryCount\":1,\"candidateTopK\":10,\"topK\":3,\"expandParentContext\":true,\"maxExpandedParents\":2,\"maxContextChars\":2000}"
+```
+
+Expect `parentExpanded:true`, parent title/source, `childChunkIds`, and `expandedParentCount` where matching parent content exists.
+
+**Combined** (HTTP 201; allow a minute or more for local model calls):
+
+```bash
+curl -i -X POST http://localhost:3000/ask \
+  -H 'Content-Type: application/json' \
+  -d "{\"question\":\"How many business days does refund review take?\",\"tenantId\":\"$TENANT\",\"retrievalStrategy\":\"hybrid\",\"useMultiQuery\":true,\"useHyde\":true,\"useReranker\":true,\"queryCount\":3,\"candidateTopK\":10,\"topK\":3,\"expandParentContext\":true,\"maxExpandedParents\":2,\"maxContextChars\":2000}"
+```
+
+Inspect all strategy names, source scores/ranks, parent references, and stage timings.
+
+### 5. No results, invalid config and tenant isolation
+
+No-result request (HTTP 201; expect `sources:[]` and abstention):
+
+```bash
+curl -i -X POST http://localhost:3000/ask \
+  -H 'Content-Type: application/json' \
+  -d "{\"question\":\"What is lunar parking permit code ZXQ-994?\",\"tenantId\":\"$TENANT\",\"retrievalStrategy\":\"vector\",\"useMultiQuery\":false,\"useHyde\":false,\"useReranker\":false,\"queryCount\":1,\"candidateTopK\":5,\"topK\":3,\"similarityThreshold\":0.99}"
+```
+
+Invalid strategy (HTTP 400):
+
+```bash
+curl -i -X POST http://localhost:3000/ask \
+  -H 'Content-Type: application/json' \
+  -d "{\"question\":\"refund\",\"tenantId\":\"$TENANT\",\"retrievalStrategy\":\"bm25\"}"
+```
+
+Another tenant's vector search (HTTP 201; expect empty results and `totalResults:0`):
+
+```bash
+curl -i -X POST http://localhost:3000/vectors/search \
+  -H 'Content-Type: application/json' \
+  -d '{"query":"refund requests reviewed business days","tenantId":"week3-day7-empty-tenant-20261207","topK":5,"similarityThreshold":0}'
+```
+
+### 6. Exercise vector-to-keyword failure fallback without editing `.env.local`
+
+Start another server in Terminal 3. The existing port 3000 process remains unchanged; only this server uses a missing embedding model, while chat generation still uses `.env.local`'s working `OLLAMA_MODEL`:
+
+```bash
+cd ~/Desktop/AI-Engineering
+PORT=3001 EMBEDDING_MODEL=week3-day7-intentionally-missing-model npm run start:dev
+```
+
+Call the known policy query on port 3001 (HTTP 201 expected; keyword result can still answer):
+
+```bash
+curl -i -X POST http://localhost:3001/ask \
+  -H 'Content-Type: application/json' \
+  -d "{\"question\":\"Refund requests are reviewed within five business days; how long is review?\",\"tenantId\":\"$TENANT\",\"retrievalStrategy\":\"hybrid\",\"useMultiQuery\":false,\"useHyde\":false,\"useReranker\":false,\"queryCount\":1,\"candidateTopK\":10,\"topK\":3}"
+```
+
+Expect backend logs for vector failure and keyword-only retrieval; response stage status should show vector `failed`, keyword `fallback`. Stop only Terminal 3 with Ctrl+C. If the local Ollama version handles unknown embedding models differently, use the log/error response as the diagnosis.
+
+HyDE generation failure and reranker failure are covered by automated tests; the API has no unsafe flag to force malformed model output. Optional manual HyDE fallback: start port 3002 with `PORT=3002 OLLAMA_MODEL=week3-day7-missing-chat-model npm run start:dev`. This keeps `.env.local` unchanged and makes only the extra server's chat model unavailable. Then run this obscure no-result request:
+
+```bash
+curl -i -X POST http://localhost:3002/ask \
+  -H 'Content-Type: application/json' \
+  -d "{\"question\":\"What is the lunar parking permit code ZXQ-994?\",\"tenantId\":\"$TENANT\",\"retrievalStrategy\":\"hybrid\",\"useMultiQuery\":false,\"useHyde\":true,\"useReranker\":false,\"queryCount\":1,\"candidateTopK\":5,\"topK\":3,\"similarityThreshold\":1}"
+```
+
+Expected: HTTP 201, HyDE fallback `generation_failure`, valid original embedding, no sources, and abstention (answer generation is skipped). If retrieval unexpectedly finds a source, final generation uses the unavailable model and may return HTTP 502; logs still show the HyDE fallback. Stop the extra server with Ctrl+C.
+
+### 7. Benchmark, metrics and latency
+
+```bash
+npm run benchmark:retrieval
+```
+
+Expected exit code 0 and JSON report with `runTenantId`, seven strategies, P/R/MRR/nDCG, mean/p50 latency, candidate/final counts, failures and `unavailableStrategies`. In the backend terminal inspect `[RetrievalOrchestrator]`, `[HybridRetrievalService]`, `[HyDEService]`, and `[RagService]`. Response `retrieval.requestId` correlates orchestrator logs. `timingsMs` reports query processing/generation/embedding, HyDE generation/embedding, vector, keyword, retrieval, merge, rerank, parent expansion, context assembly and total retrieval. Durations use monotonic Node `performance.now()`; logs omit full question/document text. No Prometheus/OpenTelemetry package is present; API metadata and structured Nest logs are used.
+
+## Failure behavior and limitations
+
+- Empty results: answer generation is skipped; return the existing abstention answer.
+- Query generation failure: original query continues.
+- HyDE failure: original-query embedding is used; if that also fails, return controlled HTTP 503.
+- One hybrid leg failure: the surviving leg continues and stage status records fallback; both legs failing returns controlled HTTP 503.
+- Reranker failure: retrieval order is preserved and `rerankerFallback:true` is returned.
+- Parent lookup failure/missing body: keep the real child chunk and record fallback count.
+- Context limit is characters, not a measured token budget; no token counter exists.
+- No metrics backend is installed; observability is via logs and additive response timing/status metadata. Correlation IDs are generated internally; no inbound trace header is wired.
+- Full Jest run previously exceeded the local Node heap. Focused suites are the current verification set; full suite is not reported as passed.
+- Benchmark/API manual checks have not been executed; no quality improvement or live score is claimed.
+
+## Documentation and changed files
+
+The roadmap links here as the only Week 3 Day 7 progress record. No durable standalone API reference exists in this repository, so this file documents the API additions. Added orchestration, metrics, benchmark config/report/dataset tests and runner; updated `RagService`, hybrid diagnostics, merge conflict behavior, `.env.example`, package script and roadmap. No schema or migration changes.
+
+## Verification status
+
+Verification completed on 2026-12-07:
+
+- Focused Jest run: 10 suites, 79 tests passed (metrics, benchmark dataset/report, orchestration, RAG, multi-query, HyDE, parent context, hybrid retrieval and vector DB).
+- `npx tsc --noEmit`: passed.
+- `npm run build`: passed.
+- Scoped ESLint across changed TypeScript files: passed.
+- `git diff --check`: passed.
+
+The complete Jest suite was not reported as passed; a previous full run exceeded the local Node heap. Live API checks and `npm run benchmark:retrieval` still need PostgreSQL/pgvector and Ollama, and have not been run in this workspace. Run the commands above on the learner's configured local services before making a live quality or latency claim.
