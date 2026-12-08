@@ -1,13 +1,9 @@
-import {
-  Body,
-  Controller,
-  Post,
-  Res,
-  StreamableFile,
-} from '@nestjs/common';
+import { Body, Controller, Post, Res, StreamableFile } from '@nestjs/common';
 import type { Response } from 'express';
 import { AiService } from './ai.service';
 import { GenerateRequestDto } from './dto/generate-request.dto';
+import { TransformerExplorerRequestDto } from './dto/transformer-explorer-request.dto';
+import { TransformerExplorerService } from './transformer-explorer.service';
 import type {
   ClassificationExample,
   InvoiceData,
@@ -20,7 +16,15 @@ import type {
 
 @Controller('ai')
 export class AiController {
-  constructor(private readonly aiService: AiService) {}
+  constructor(
+    private readonly aiService: AiService,
+    private readonly transformerExplorer: TransformerExplorerService,
+  ) {}
+
+  @Post('transformer/explorer')
+  exploreTransformer(@Body() body: TransformerExplorerRequestDto = {}) {
+    return this.transformerExplorer.explore(body);
+  }
 
   @Post('generate')
   async generate(
