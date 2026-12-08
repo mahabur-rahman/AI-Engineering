@@ -682,3 +682,5 @@ Week 25+: সক্রিয়ভাবে apply করছি
 **Foundation (Week 6\) শেষ হলেই apply শুরু** — depth phase এর জন্য অপেক্ষা করবে না 7 AI Engineering Roadmap · 26 Weeks · Generated for personal use 
 
 file:///C:/Users/PC-4/AppData/Local/Temp/claude/c--Users-PC-4-Desktop-Proxy-Portal-proxy-api/399e6816-14ac-4b21-8143-b661264b13a0/scratch… 19/19
+
+Supplementary study progress — Week 4 Day 1, Transformer Architecture Fundamentals: educational Architecture Explorer is implemented and 12 unit tests pass; manual terminal verification is pending. See [week4_day1.md](week4_day1.md).

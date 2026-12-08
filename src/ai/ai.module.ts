@@ -11,6 +11,7 @@ import { MultiQueryService } from './rag/multi-query.service';
 import { HyDEService } from './rag/hyde.service';
 import { ParentContextService } from './rag/parent-context.service';
 import { RetrievalOrchestrator } from './rag/retrieval-orchestrator';
+import { TransformerExplorerService } from './transformer-explorer.service';
 
 @Module({
   imports: [VectorModule, RetrievalModule],
@@ -21,6 +22,7 @@ import { RetrievalOrchestrator } from './rag/retrieval-orchestrator';
     HyDEService,
     ParentContextService,
     RetrievalOrchestrator,
+    TransformerExplorerService,
     { provide: Reranker, useClass: LlmRerankerService },
   ],
   controllers: [AiController, RagController],
