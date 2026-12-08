@@ -41,6 +41,14 @@ export function mergeMultiQueryResults(
       const rank = index + 1;
       const existing = merged.get(result.chunkId);
       if (existing) {
+        if (
+          existing.tenantId !== result.tenantId ||
+          existing.documentId !== result.documentId
+        ) {
+          throw new Error(
+            `Conflicting identity metadata for retrieval chunk ${result.chunkId}`,
+          );
+        }
         existing.fusedScore += 1 / (rrfK + rank);
         existing.queryRanks.push(rank);
         existing.queryScores.push(result.fusedScore);

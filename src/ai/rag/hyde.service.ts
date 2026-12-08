@@ -4,6 +4,7 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { performance } from 'node:perf_hooks';
 import { AiService } from '../ai.service';
 import { EmbeddingService } from '../../vectors/embedding.service';
 
@@ -16,6 +17,7 @@ export interface HydeEmbeddingResult {
     | 'generation_failure'
     | 'embedding_failure';
   generationModel: string;
+  timingsMs: { generation: number; embedding: number };
 }
 
 @Injectable()
@@ -44,6 +46,8 @@ export class HyDEService {
     const query = originalQuery.trim();
     let hypotheticalDocument: string;
     let fallbackReason: HydeEmbeddingResult['fallbackReason'];
+    let generationMs = 0;
+    const generationStartedAt = performance.now();
 
     try {
       hypotheticalDocument = await this.aiService.generate(
@@ -54,12 +58,14 @@ export class HyDEService {
           timeoutMs: this.timeoutMs,
         },
       );
+      generationMs = performance.now() - generationStartedAt;
       if (!hypotheticalDocument?.trim()) {
         fallbackReason = 'empty_generation';
       } else if (hypotheticalDocument.trim().length > 4000) {
         fallbackReason = 'invalid_generation';
       }
     } catch (error) {
+      generationMs = performance.now() - generationStartedAt;
       fallbackReason = 'generation_failure';
       this.logger.warn(
         `hypothetical document generation failed; using original query embedding errorType=${errorType(error)}`,
@@ -67,9 +73,10 @@ export class HyDEService {
     }
 
     if (fallbackReason) {
-      return this.embedOriginalQuery(query, fallbackReason);
+      return this.embedOriginalQuery(query, fallbackReason, generationMs);
     }
 
+    const embeddingStartedAt = performance.now();
     try {
       const result = await this.embeddingService.generateEmbedding({
         text: hypotheticalDocument!.trim(),
@@ -82,19 +89,31 @@ export class HyDEService {
         embedding: result.embedding,
         usedFallback: false,
         generationModel: this.aiService.getModelName(),
+        timingsMs: {
+          generation: generationMs,
+          embedding: performance.now() - embeddingStartedAt,
+        },
       };
     } catch (error) {
       this.logger.warn(
         `hypothetical embedding failed; using original query embedding errorType=${errorType(error)}`,
       );
-      return this.embedOriginalQuery(query, 'embedding_failure');
+      return this.embedOriginalQuery(
+        query,
+        'embedding_failure',
+        generationMs,
+        performance.now() - embeddingStartedAt,
+      );
     }
   }
 
   private async embedOriginalQuery(
     query: string,
     fallbackReason: NonNullable<HydeEmbeddingResult['fallbackReason']>,
+    generationMs: number,
+    priorEmbeddingMs = 0,
   ): Promise<HydeEmbeddingResult> {
+    const embeddingStartedAt = performance.now();
     try {
       const result = await this.embeddingService.generateEmbedding({
         text: query,
@@ -108,14 +127,25 @@ export class HyDEService {
         usedFallback: true,
         fallbackReason,
         generationModel: this.aiService.getModelName(),
+        timingsMs: {
+          generation: generationMs,
+          embedding: priorEmbeddingMs + performance.now() - embeddingStartedAt,
+        },
       };
     } catch (error) {
       this.logger.error(
         `original query embedding failed after HyDE fallback errorType=${errorType(error)}`,
       );
-      throw new ServiceUnavailableException(
+      const failure = new ServiceUnavailableException(
         'Unable to create a query embedding. Please try again.',
       );
+      Object.assign(failure, {
+        timingsMs: {
+          generation: generationMs,
+          embedding: priorEmbeddingMs + performance.now() - embeddingStartedAt,
+        },
+      });
+      throw failure;
     }
   }
 

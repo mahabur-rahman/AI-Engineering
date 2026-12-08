@@ -16,7 +16,7 @@
 - `/ask` আগের hybrid/multi-query/HyDE retrieval এবং reranker reuse করে; reranking-এর পর optional parent expansion করে। `expandParentContext` request switch বা `PARENT_CONTEXT_ENABLED` setting দিয়ে চালু হয়; default off।
 - একই parent-এর একাধিক child deduplicate হয়। Parent বড় হলে valid child offsets ঘিরে bounded window নেয়; legacy/missing body, invalid offsets বা lookup failure হলে child-only fallback হয়।
 - Response metadata-তে `parentContextEnabled`, `expandedParentCount`, `parentExpansionFallbackCount`; expanded sources-এ `parentExpanded`, `parentTitle`, `parentSource`, `childChunkIds` থাকে। Score primary child-এরই থাকে।
-- Read-only DB audit-এ 31 chunks-এর মধ্যে orphan বা tenant mismatch পাওয়া যায়নি। Schema delta additive; migration এখনো apply করা হয়নি।
+- Read-only DB audit-এ migration-এর আগে 31 chunks-এর মধ্যে orphan বা tenant mismatch পাওয়া যায়নি। Additive migration 2026-12-06-এ apply হয়েছে; পরে 2 child-সহ একটি Day 6 fixture ingest ও যাচাই করা হয়েছে।
 
 ## Must-Learn Concepts
 

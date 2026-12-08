@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   BadGatewayException,
   ServiceUnavailableException,
 } from '@nestjs/common';
@@ -10,6 +11,7 @@ import { MultiQueryService } from './multi-query.service';
 import { HyDEService } from './hyde.service';
 import { ConfigService } from '@nestjs/config';
 import { ParentContextService } from './parent-context.service';
+import { RetrievalOrchestrator } from './retrieval-orchestrator';
 
 const hit = (overrides: Partial<HybridResult> = {}): HybridResult => ({
   chunkId: 'chunk-1',
@@ -35,24 +37,62 @@ const build = (
     search,
     searchWithEmbedding: jest.fn().mockResolvedValue([]),
   };
+  const timed = (results: Promise<HybridResult[]>) =>
+    results.then((value) => ({
+      results: value,
+      timingsMs: {
+        embeddingGeneration: 1,
+        vectorRetrieval: 1,
+        keywordRetrieval: 1,
+        fusion: 0,
+        total: 2,
+      },
+      stageStatus: {
+        vector: 'success' as const,
+        keyword: 'success' as const,
+        fusion: 'success' as const,
+      },
+    }));
+  const hybrid = {
+    searchWithDiagnostics: jest.fn((query: string, tenantId: string, options) =>
+      timed(
+        Promise.resolve(search(query, tenantId, options)) as Promise<
+          HybridResult[]
+        >,
+      ),
+    ),
+    searchWithEmbeddingDiagnostics: jest.fn(
+      (query: string, tenantId: string, _embedding: number[], options) =>
+        timed(
+          Promise.resolve(
+            retrieval.searchWithEmbedding(query, tenantId, options),
+          ) as Promise<HybridResult[]>,
+        ),
+    ),
+  };
   const aiService = { generate };
   const reranker = { rerank };
   const multiQuery = { generateQueries };
   const hyde = { createRetrievalEmbedding };
   const config = { get: jest.fn(() => undefined) };
   const parentContext = { expand: jest.fn() };
-  const service = new RagService(
-    retrieval as unknown as HybridRetrievalService,
-    aiService as unknown as AiService,
-    reranker,
+  const orchestrator = new RetrievalOrchestrator(
+    {} as never,
+    hybrid as unknown as HybridRetrievalService,
     multiQuery as unknown as MultiQueryService,
     hyde as unknown as HyDEService,
-    config as unknown as ConfigService,
+    reranker,
     parentContext as unknown as ParentContextService,
+    config as unknown as ConfigService,
+  );
+  const service = new RagService(
+    aiService as unknown as AiService,
+    orchestrator,
   );
   return {
     service,
     retrieval,
+    hybrid,
     aiService,
     reranker,
     multiQuery,
@@ -134,7 +174,7 @@ describe('RagService', () => {
 
     await expect(
       service.ask({ question: 'Unknown topic', tenantId: 'tenant-a' }),
-    ).resolves.toEqual({
+    ).resolves.toMatchObject({
       answer: 'I do not know based on the provided context.',
       sources: [],
       retrieval: {
@@ -243,6 +283,25 @@ describe('RagService', () => {
     ).rejects.toThrow('candidateTopK must be greater than or equal to topK');
     expect(retrieval.search).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ['vectorTopK', { vectorTopK: 0 }],
+    ['keywordTopK', { keywordTopK: 101 }],
+    ['rrfK', { rrfK: 0 }],
+  ])(
+    'validates %s even when the selected retrieval path may not use it',
+    async (_field, options) => {
+      const { service } = build(jest.fn().mockResolvedValue([]));
+      await expect(
+        service.ask({
+          question: 'refund',
+          tenantId: 'tenant-a',
+          retrievalStrategy: 'vector',
+          ...options,
+        }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    },
+  );
 
   it('maps LLM failures to a gateway error', async () => {
     const { service } = build(
@@ -426,7 +485,7 @@ describe('RagService', () => {
       chunkId: 'hyde-hit',
       content: 'Real stored policy.',
     });
-    const { service, retrieval, hyde, reranker, aiService } = build(
+    const { service, retrieval, hybrid, hyde, reranker, aiService } = build(
       jest.fn().mockResolvedValue([]),
       jest.fn().mockResolvedValue('Answer grounded in stored policy.'),
       jest.fn().mockResolvedValue(new Map([['hyde-hit', 9]])),
@@ -449,7 +508,7 @@ describe('RagService', () => {
       queryCount: 1,
     });
 
-    expect(retrieval.searchWithEmbedding).toHaveBeenCalledWith(
+    expect(hybrid.searchWithEmbeddingDiagnostics).toHaveBeenCalledWith(
       'How are refunds processed?',
       'tenant-a',
       Array(768).fill(0.1),
