@@ -1,6 +1,6 @@
 # Week 3 — Day 7: Advanced Retrieval Integration, Evaluation & Optimization
 
-**Phase:** Coding and focused automated verification are complete. Manual API checks and the live benchmark are still pending, so no live retrieval-quality comparison is claimed.
+**Phase:** Coding, focused automated verification, and the manual API checks listed below are complete. The live benchmark remains pending; no comparative retrieval-quality claim is made yet.
 
 ## Project inspection and design
 
@@ -307,7 +307,7 @@ Expected exit code 0 and JSON report with `runTenantId`, seven strategies, P/R/M
 - Context limit is characters, not a measured token budget; no token counter exists.
 - No metrics backend is installed; observability is via logs and additive response timing/status metadata. Correlation IDs are generated internally; no inbound trace header is wired.
 - Full Jest run previously exceeded the local Node heap. Focused suites are the current verification set; full suite is not reported as passed.
-- Benchmark/API manual checks have not been executed; no quality improvement or live score is claimed.
+- The live benchmark has not been run; no comparative quality score or improvement is claimed.
 
 ## Documentation and changed files
 
@@ -323,4 +323,24 @@ Verification completed on 2026-12-07:
 - Scoped ESLint across changed TypeScript files: passed.
 - `git diff --check`: passed.
 
-The complete Jest suite was not reported as passed; a previous full run exceeded the local Node heap. Live API checks and `npm run benchmark:retrieval` still need PostgreSQL/pgvector and Ollama, and have not been run in this workspace. Run the commands above on the learner's configured local services before making a live quality or latency claim.
+The complete Jest suite was not reported as passed; a previous full run exceeded the local Node heap. The user ran the manual API checks below against local PostgreSQL/pgvector and Ollama on 2026-12-08. `npm run benchmark:retrieval` has not yet been run, so do not treat these individual checks as an evaluation comparison.
+
+### User-run manual API results (2026-12-08)
+
+| Check                         | Observed result                                                                                                                                                                                                                   |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /vectors/health`         | HTTP 200; Ollama healthy.                                                                                                                                                                                                         |
+| Ingest fixture                | HTTP 201; 3 chunks created.                                                                                                                                                                                                       |
+| `/vectors/search`             | HTTP 201; 3 results; refund policy ranked first.                                                                                                                                                                                  |
+| `/retrieval/hybrid`           | HTTP 201; refund policy ranked first with vector and keyword scores and RRF score.                                                                                                                                                |
+| `/ask` vector-only and hybrid | HTTP 201; correct five-business-day answer; retrieval stages reported success.                                                                                                                                                    |
+| `/ask` with reranker          | HTTP 201; reranking success, no fallback; relevant source ranked first. Observed reranker time was about 27 seconds.                                                                                                              |
+| `/ask` with multi-query       | HTTP 201; 3 successful queries and relevant source matched all 3. The generated answer contradicted itself before stating the supported five-business-day fact; this is an answer-generation quality issue, not a retrieval miss. |
+| `/ask` with HyDE              | HTTP 201; generation, embedding and retrieval succeeded without fallback; correct answer. Observed HyDE generation took about 23 seconds.                                                                                         |
+| `/ask` with parent expansion  | HTTP 201; parent expanded successfully with expected title/source and all three child IDs.                                                                                                                                        |
+| Combined `/ask`               | HTTP 201; correct answer; HyDE, reranking and parent expansion succeeded. Multi-query generation used fallback (`successfulQueryCount:2`); the answer still completed. Observed total retrieval time was about 33.5 seconds.      |
+| No-results query              | HTTP 201; empty `sources` and grounded abstention answer.                                                                                                                                                                         |
+| Search with another tenant ID | HTTP 201; zero results, confirming tenant scoping for this request.                                                                                                                                                               |
+| Invalid retrieval strategy    | HTTP 400 with `retrievalStrategy must be vector or hybrid`.                                                                                                                                                                       |
+
+These are single manual observations on the user's local machine, not repeatable latency benchmarks. Local-model latency varies by machine and model load.
