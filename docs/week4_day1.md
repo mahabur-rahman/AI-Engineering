@@ -221,7 +221,23 @@ curl -i -X POST http://localhost:3000/ai/transformer/explorer \
 
 Expected: HTTP `400 Bad Request` এবং `embeddingDimension must be an integer between 2 and 16` message।
 
-Manual commands চালিয়ে response না দেখা পর্যন্ত manual testing-কে pending ধরতে হবে।
+### Manual verification record (2026-12-09)
+
+The user ran the terminal examples and confirmed that all manual checks passed. The shared results include:
+
+| Check                                       | Observed result                                                                                                                    |
+| ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| Default explorer request                    | HTTP 201; token IDs `[4,5,6,1]`; embeddings bounded to `[-0.1,0.1]`; positional values were added; EOS stopped the toy generation. |
+| Repeated tokens                             | `hello hello HELLO` mapped to token IDs `[32,32,32]`; token vectors matched while positional vectors differed.                     |
+| Empty input                                 | HTTP 201; token, ID, and representation lists were empty.                                                                          |
+| Configurable embedding dimension            | Dimension 6 returned six values in each token/position/combined vector.                                                            |
+| Multiple positions and architecture catalog | Position 0/1 vectors matched expected sinusoidal values; BERT/GPT/T5-style configurations were present.                            |
+| FFN                                         | Four hidden units produced pre-activation `[1,-1,2,0.5]`, ReLU `[1,0,2,0.5]`, output `[2.125,-0.875]`.                             |
+| Residual connection                         | `[1,2,3] + [0.1,0.2,0.3]` returned `[1.1,2.2,3.3]`.                                                                                |
+| Layer normalization                         | Mean `2`, population variance `0.666667`, epsilon `0.00001`, output `[-1.224736,0,1.224736]`.                                      |
+| Maximum-token generation stop               | User confirmed the remaining documented stop-condition check passed.                                                               |
+
+These are local educational demonstrations. They do not verify a trained Transformer or real LLM inference.
 
 ## Known limitations
 
