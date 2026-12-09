@@ -334,7 +334,7 @@ export class TransformerExplorerService {
     }
     return EDUCATIONAL_VOCABULARY.map((_, tokenId) =>
       Array.from({ length: dimension }, (_unused, index) =>
-        round(Math.sin((tokenId + 1) * (index + 1) * 12.9898) * 10000),
+        round(Math.sin((tokenId + 1) * (index + 1) * 12.9898) * 0.1),
       ),
     );
   }

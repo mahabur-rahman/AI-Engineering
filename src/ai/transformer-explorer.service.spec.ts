@@ -48,6 +48,25 @@ describe('TransformerExplorerService', () => {
     expect(service.createEducationalEmbeddingTable(6)[32]).toEqual(
       service.createEducationalEmbeddingTable(6)[32],
     );
+    expect(
+      representation?.tokenEmbedding.every((value) => Math.abs(value) <= 0.1),
+    ).toBe(true);
+  });
+
+  it('adds positional information at a visible scale to the token vector', () => {
+    const result = service.explore({
+      text: 'hello world',
+      embeddingDimension: 4,
+    });
+    const representation = result.embeddings.representations[0];
+
+    expect(
+      representation?.embeddingPlusPosition.map((value, index) =>
+        Number(
+          (value - (representation.tokenEmbedding[index] ?? 0)).toFixed(6),
+        ),
+      ),
+    ).toEqual(representation?.positionalEncoding);
   });
 
   it('uses the unknown-token embedding row for an invalid token ID', () => {

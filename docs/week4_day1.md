@@ -16,7 +16,7 @@
 
 ### Embedding ও positional information
 
-Fixed vocabulary-র প্রতিটি token ID-র জন্য ছোট deterministic lookup table তৈরি হয়। `embeddingDimension` দিয়ে প্রতিটি row-র dimension বেছে নেওয়া যায়। Invalid/unknown ID নিরাপদে `<unk>` row `1` ব্যবহার করে। এগুলো reproducible illustration; কোনো model training বা pretrained semantic embedding নয়।
+Fixed vocabulary-র প্রতিটি token ID-র জন্য ছোট deterministic lookup table তৈরি হয়। `embeddingDimension` দিয়ে প্রতিটি row-র dimension বেছে নেওয়া যায়। Embedding values `-0.1` থেকে `0.1`-এর মধ্যে থাকে, যাতে positional vector যোগ হওয়ার প্রভাব দেখা যায়। Invalid/unknown ID নিরাপদে `<unk>` row `1` ব্যবহার করে। এগুলো reproducible illustration; কোনো model training বা pretrained semantic embedding নয়।
 
 `sinusoidalPositionEncoding(position, dimension)` attention code থেকে আলাদা calculation। Standard formula:
 
