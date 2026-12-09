@@ -4,6 +4,8 @@ import { AiService } from './ai.service';
 import { GenerateRequestDto } from './dto/generate-request.dto';
 import { TransformerExplorerRequestDto } from './dto/transformer-explorer-request.dto';
 import { TransformerExplorerService } from './transformer-explorer.service';
+import { SelfAttentionExplorerRequestDto } from './dto/self-attention-explorer-request.dto';
+import { SelfAttentionExplorerService } from './self-attention-explorer.service';
 import type {
   ClassificationExample,
   InvoiceData,
@@ -19,11 +21,17 @@ export class AiController {
   constructor(
     private readonly aiService: AiService,
     private readonly transformerExplorer: TransformerExplorerService,
+    private readonly selfAttentionExplorer: SelfAttentionExplorerService,
   ) {}
 
   @Post('transformer/explorer')
   exploreTransformer(@Body() body: TransformerExplorerRequestDto = {}) {
     return this.transformerExplorer.explore(body);
+  }
+
+  @Post('transformer/self-attention')
+  exploreSelfAttention(@Body() body: SelfAttentionExplorerRequestDto = {}) {
+    return this.selfAttentionExplorer.explore(body);
   }
 
   @Post('generate')
