@@ -12,7 +12,7 @@
 
 `TransformerExplorerService` একটি ছোট regex tokenizer ব্যবহার করে, যা শব্দ, সংখ্যা ও punctuation আলাদা করে। এটি BPE/WordPiece বা production tokenizer নয়; real LLM-এ সাধারণত subword tokenization থাকে। Vocabulary ছোট ও fixed; অজানা token `<unk>` ID `1` পায়। তাই একই vocabulary-তে repeated token একই ID পায়। Empty বা whitespace-only text-এ token/ID list ফাঁকা ফেরে।
 
-উদাহরণ `Transformers process language.`-এ শব্দগুলো fixed vocabulary-তে আছে, কিন্তু period নেই—তাই period `<unk>` হবে। Response-এর `tokenizer.tokens` প্রতিটি original token, integer `tokenId`, vocabulary token এবং unknown status দেখায়। Token ID কেবল embedding lookup-এর discrete key; এটি নিজে কোনো vector বা অর্থের numeric মাপ নয়।
+উদাহরণ `Transformers process language.`-এ শব্দগুলো fixed vocabulary-তে আছে, কিন্তু period নেই—তাই period `<unk>` হবে। Response-এর `tokenizer.tokens` প্রতিটি original token, integer `tokenId`, vocabulary token এবং unknown status দেখায়। `tokenizer.tokenToId`, `tokenizer.idToToken` এবং `tokenizer.specialTokens` mapping-ও পাওয়া যায় (`<pad>`, `<unk>`, `<eos>`)। Token ID কেবল embedding lookup-এর discrete key; এটি নিজে কোনো vector বা অর্থের numeric মাপ নয়।
 
 ### Embedding ও positional information
 
@@ -46,7 +46,7 @@ input → LayerNorm → self-attention → residual add
       → LayerNorm → feed-forward network → residual add → output
 ```
 
-Attention diagram-এ architectural component মাত্র; attention weights, Q/K/V projection বা scores গণনা করা হয় না। একই block একাধিকবার stack করা হয়; explorer stacking ব্যাখ্যা করে, layer stack execute করে না।
+এই Day 1 endpoint-এ attention diagram architectural component মাত্র; attention weights, Q/K/V projection বা scores গণনা করা হয় না। Week 4-এর integrated `POST /ai/week4/explorer` endpoint-এ Day 3-এর Multi-Head Attention reuse করে ছোট educational pre-LN block compose করা হয়; সেটিও trained Transformer নয়। একই block একাধিকবার stack করা হয়; explorer stacking ব্যাখ্যা করে, layer stack execute করে না। বিস্তারিত [Week 4 integration guide](week4_integration.md)-এ আছে।
 
 API response-এ FFN-এর deterministic numerical example আছে: 2-value input → fixed 3-unit linear hidden layer → ReLU → fixed 2-value output layer. Default input `[1,-1]`-এ hidden pre-activation `[1,-1,2]`, ReLU output `[1,0,2]`, final output `[2,-1]`। এটি model weight নয়; FFN token representation-এ independently কাজ করে—attention-এর পরে position mixing হয়।
 
@@ -249,4 +249,5 @@ These are local educational demonstrations. They do not verify a trained Transfo
 - FFN/residual/LayerNorm calculation ছোট fixed educational arrays/weights-এ চলে; production model layer নয়.
 - Detailed Q/K/V attention mathematics এই দিনের scope-এর বাইরে; এটি পরের attention-focused study day-এর বিষয়.
 - Next-token generation fixed toy sequence; এটি Ollama/LLM inference, probability বা sampling নয়.
+- Sampling strategies, evidence checking, and end-to-end Week 4 composition are covered by [Day 4](week4_day4.md), [Day 5](week4_day5.md), and [integration](week4_integration.md); the Day 1 endpoint stays a focused architecture demonstration.
 - No real model is trained, no paid API is used, and no new dependency is added.

@@ -683,7 +683,18 @@ Week 25+: সক্রিয়ভাবে apply করছি
 
 file:///C:/Users/PC-4/AppData/Local/Temp/claude/c--Users-PC-4-Desktop-Proxy-Portal-proxy-api/399e6816-14ac-4b21-8143-b661264b13a0/scratch… 19/19
 
-Supplementary study progress — Week 4 Day 1, Transformer Architecture Fundamentals: educational Architecture Explorer is implemented, 13 unit tests pass, and manual terminal checks were confirmed on 2026-12-09. See [week4_day1.md](week4_day1.md).
+## Supplementary Week 4 Transformer and LLM Coding Coverage
 
-Supplementary study progress — Week 4 Day 2, Self-Attention and Q/K/V: educational single-head Self-Attention Explorer and unit tests are implemented; automated verification is recorded in [week4_day2.md](week4_day2.md). Manual terminal verification is pending the learner's run.
-Supplementary study progress — Week 4 Day 3, Multi-Head Attention and Attention Masking: implementation is complete; 35 focused Day 1–3 tests, scoped lint, type-check, and build passed. Manual terminal verification is pending the learner's run. See [week4_day3.md](week4_day3.md).
+The historical Week 4 roadmap section above is titled “RAG Pipeline: Generation + Integration”. This supplementary coding track records the separately requested Transformer/LLM Fundamentals scope. Statuses are intentionally split by implementation, automated verification, and learner terminal verification.
+
+| Day | Implementation status | Automated status | Manual terminal status |
+| --- | --- | --- | --- |
+| 1 — Architecture | Implemented: tokenizer/IDs and mappings, special tokens, educational embeddings/positions, FFN, residual, LayerNorm, architecture variants | Pass: included in full suite (28 suites, 191 tests) | Day 1 explorer confirmed by learner; integrated block command pending |
+| 2 — Self-attention | Implemented: Q/K/V, scaled dot product, stable softmax, weighted values | Pass: included in full suite (28 suites, 191 tests) | Verified by learner on 2026-12-10 (numerical output, causal mask, invalid shape, empty input) |
+| 3 — Multi-head and masks | Implemented: heads, projections, concat/output projection, causal/padding/combined masks | Pass: included in full suite (28 suites, 191 tests) | Pending learner terminal output |
+| 4 — Generation and sampling | Implemented: toy logits, softmax, temperature, Top-K/Top-P, greedy/seeded sampling, stop-sequence loop | Pass: included in full suite (28 suites, 191 tests) | Pending learner terminal output |
+| 5 — Hallucination and grounding | Implemented: source context, existing hybrid retrieval, basic evidence validator, allowlisted local mock tool, deterministic comparisons | Pass: included in full suite (28 suites, 191 tests) | Pending learner terminal output |
+| 6 — Integration | Implemented: composed educational Transformer block and Week 4 explorer route | Pass: included in full suite (28 suites, 191 tests) | Pending learner terminal output |
+| 7 — Quality and docs | Complete: coverage matrix, endpoint guides, limitations, automated tests, and verification notes updated | Pass: full suite 28/28, 191/191 | Pending learner terminal output for new Day 3–6 endpoints |
+
+Quality verification: full Jest suite passed (28 suites, 191 tests); TypeScript type-check, build, scoped ESLint for changed TypeScript files, and `git diff --check` passed. Repository-wide ESLint still reports pre-existing violations in untouched files; learner terminal verification remains separate and pending as listed above.

@@ -11,13 +11,16 @@ export interface Chunk {
 }
 
 export function cleanDocumentText(text: string): string {
-  return text
-    .replace(/\r\n?/g, '\n')
-    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '')
-    .replace(/[ \t]+/g, ' ')
-    .replace(/\n[ \t]+/g, '\n')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim();
+  return (
+    text
+      .replace(/\r\n?/g, '\n')
+      // eslint-disable-next-line no-control-regex -- document ingestion strips control characters deliberately.
+      .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '')
+      .replace(/[ \t]+/g, ' ')
+      .replace(/\n[ \t]+/g, '\n')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim()
+  );
 }
 
 // =====================================================
@@ -41,7 +44,13 @@ export function chunkDocumentFixedSize(
   chunkSize: number = 512, // characters per chunk
   overlap: number = 50, // overlap in characters
 ): Chunk[] {
-  if (!text || text.length === 0 || chunkSize <= 0 || overlap < 0 || overlap >= chunkSize) {
+  if (
+    !text ||
+    text.length === 0 ||
+    chunkSize <= 0 ||
+    overlap < 0 ||
+    overlap >= chunkSize
+  ) {
     return [];
   }
 
@@ -79,6 +88,12 @@ export function chunkDocumentFixedSize(
         endChar,
       });
       chunkIndex++;
+    }
+
+    // Do not apply overlap after the final chunk; that would keep the start
+    // position pinned before the end of the document forever.
+    if (endChar >= text.length) {
+      break;
     }
 
     // Step 5: Move to next chunk with overlap

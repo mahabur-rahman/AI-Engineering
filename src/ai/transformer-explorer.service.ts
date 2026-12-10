@@ -253,7 +253,20 @@ export class TransformerExplorerService {
         productionGrade: false,
         rule: 'Splits words, numbers, and punctuation; it is not BPE, WordPiece, or a model tokenizer.',
         vocabularySize: EDUCATIONAL_VOCABULARY.length,
+        tokenToId: Object.fromEntries(
+          EDUCATIONAL_VOCABULARY.map((token, tokenId) => [token, tokenId]),
+        ),
+        idToToken: Object.fromEntries(
+          EDUCATIONAL_VOCABULARY.map((token, tokenId) => [tokenId, token]),
+        ),
+        specialTokens: {
+          padding: { token: '<pad>', tokenId: 0 },
+          unknown: { token: '<unk>', tokenId: 1 },
+          endOfSequence: { token: '<eos>', tokenId: 2 },
+        },
         unknownToken: { text: '<unk>', tokenId: 1 },
+        invalidEmbeddingIdPolicy:
+          'Embedding lookup falls back to the <unk> row (ID 1); it does not mutate or silently change the tokenizer output.',
         emptyInputBehavior: 'Returns an empty token list and token ID list.',
         tokens,
         tokenIds: tokens.map((token) => token.tokenId),
@@ -428,6 +441,20 @@ export class TransformerExplorerService {
   }
 
   demonstrateLayerNormalization(input: number[], epsilon = 1e-5) {
+    if (
+      !Array.isArray(input) ||
+      input.length === 0 ||
+      !input.every((value) => Number.isFinite(value))
+    ) {
+      throw new BadRequestException(
+        'layer normalization input must contain finite numbers',
+      );
+    }
+    if (!Number.isFinite(epsilon) || epsilon <= 0) {
+      throw new BadRequestException(
+        'layer normalization epsilon must be positive and finite',
+      );
+    }
     const mean = input.reduce((sum, value) => sum + value, 0) / input.length;
     const variance =
       input.reduce((sum, value) => sum + (value - mean) ** 2, 0) / input.length;
@@ -445,6 +472,74 @@ export class TransformerExplorerService {
       formula: '(x - mean) / sqrt(variance + epsilon) * gamma + beta',
       output: normalized,
       varianceConvention: 'population variance (divide by feature count)',
+      educationalOnly: true,
+    };
+  }
+
+  /** A dModel-preserving FFN used when composing the educational Transformer block. */
+  demonstrateFeedForwardVector(
+    input: number[],
+    hiddenDimension = input.length,
+  ) {
+    if (
+      !Array.isArray(input) ||
+      input.length === 0 ||
+      !input.every((value) => Number.isFinite(value))
+    ) {
+      throw new BadRequestException(
+        'feed-forward input must contain finite numbers',
+      );
+    }
+    if (
+      !Number.isInteger(hiddenDimension) ||
+      hiddenDimension < 1 ||
+      hiddenDimension > 32
+    ) {
+      throw new BadRequestException(
+        'feedForwardHiddenDimension must be an integer between 1 and 32',
+      );
+    }
+
+    const inputWeights = Array.from({ length: hiddenDimension }, (_, hidden) =>
+      input.map((_value, feature) => {
+        if (hidden === feature) return 0.5;
+        return (hidden + feature) % 2 === 0 ? 0.1 : -0.1;
+      }),
+    );
+    const hidden = inputWeights.map((weights) =>
+      Math.max(
+        0,
+        weights.reduce((sum, weight, index) => sum + weight * input[index], 0),
+      ),
+    );
+    const outputWeights = input.map((_value, feature) =>
+      hidden.map((_hiddenValue, hiddenIndex) =>
+        hiddenIndex === feature ? 0.5 : 0.1 / (hiddenIndex + 1),
+      ),
+    );
+    const output = outputWeights.map((weights) =>
+      round(
+        weights.reduce((sum, weight, index) => sum + weight * hidden[index], 0),
+      ),
+    );
+    return {
+      input: [...input],
+      inputDimension: input.length,
+      inputWeights,
+      hiddenPreActivation: inputWeights.map((weights) =>
+        round(
+          weights.reduce(
+            (sum, weight, index) => sum + weight * input[index],
+            0,
+          ),
+        ),
+      ),
+      activation: 'ReLU',
+      hiddenActivation: hidden.map(round),
+      hiddenDimension,
+      outputWeights,
+      output,
+      outputDimension: output.length,
       educationalOnly: true,
     };
   }

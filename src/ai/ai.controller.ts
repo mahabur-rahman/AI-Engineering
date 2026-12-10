@@ -8,6 +8,12 @@ import { SelfAttentionExplorerRequestDto } from './dto/self-attention-explorer-r
 import { SelfAttentionExplorerService } from './self-attention-explorer.service';
 import { MultiHeadAttentionExplorerRequestDto } from './dto/multi-head-attention-explorer-request.dto';
 import { MultiHeadAttentionExplorerService } from './multi-head-attention-explorer.service';
+import { LlmGenerationExplorerRequestDto } from './dto/llm-generation-explorer-request.dto';
+import { LlmGenerationExplorerService } from './llm-generation-explorer.service';
+import { GroundingExplorerRequestDto } from './dto/grounding-explorer-request.dto';
+import { GroundingExplorerService } from './grounding-explorer.service';
+import { Week4ExplorerRequestDto } from './dto/week4-explorer-request.dto';
+import { Week4ExplorerService } from './week4-explorer.service';
 import type {
   ClassificationExample,
   InvoiceData,
@@ -25,6 +31,9 @@ export class AiController {
     private readonly transformerExplorer: TransformerExplorerService,
     private readonly selfAttentionExplorer: SelfAttentionExplorerService,
     private readonly multiHeadAttentionExplorer: MultiHeadAttentionExplorerService,
+    private readonly generationExplorer: LlmGenerationExplorerService,
+    private readonly groundingExplorer: GroundingExplorerService,
+    private readonly week4Explorer: Week4ExplorerService,
   ) {}
 
   @Post('transformer/explorer')
@@ -42,6 +51,21 @@ export class AiController {
     @Body() body: MultiHeadAttentionExplorerRequestDto = {},
   ) {
     return this.multiHeadAttentionExplorer.explore(body);
+  }
+
+  @Post('transformer/generation-explorer')
+  exploreGeneration(@Body() body: LlmGenerationExplorerRequestDto = {}) {
+    return this.generationExplorer.explore(body);
+  }
+
+  @Post('grounding/explorer')
+  exploreGrounding(@Body() body: GroundingExplorerRequestDto) {
+    return this.groundingExplorer.explore(body);
+  }
+
+  @Post('week4/explorer')
+  exploreWeek4(@Body() body: Week4ExplorerRequestDto = {}) {
+    return this.week4Explorer.explore(body);
   }
 
   @Post('generate')

@@ -9,6 +9,13 @@ describe('TransformerExplorerService', () => {
 
     expect(result.tokenizer.name).toBe('Educational regex tokenizer');
     expect(result.tokenizer.productionGrade).toBe(false);
+    expect(result.tokenizer.tokenToId.transformers).toBe(4);
+    expect(result.tokenizer.idToToken['4']).toBe('transformers');
+    expect(result.tokenizer.specialTokens).toMatchObject({
+      padding: { token: '<pad>', tokenId: 0 },
+      unknown: { token: '<unk>', tokenId: 1 },
+      endOfSequence: { token: '<eos>', tokenId: 2 },
+    });
     expect(result.tokenizer.tokens.map(({ text }) => text)).toEqual([
       'Transformers',
       'process',
@@ -167,6 +174,23 @@ describe('TransformerExplorerService', () => {
     expect(service.demonstrateLayerNormalization([4, 4, 4]).output).toEqual([
       0, 0, 0,
     ]);
+  });
+
+  it('supports a dimension-preserving educational FFN for Transformer block composition', () => {
+    const result = service.demonstrateFeedForwardVector([1, -1, 0.5, 2], 4);
+    expect(result.inputDimension).toBe(4);
+    expect(result.hiddenActivation).toHaveLength(4);
+    expect(result.output).toHaveLength(4);
+    expect(result.output.every(Number.isFinite)).toBe(true);
+  });
+
+  it('rejects invalid values for generalized FFN and layer normalization', () => {
+    expect(() => service.demonstrateFeedForwardVector([Number.NaN])).toThrow(
+      BadRequestException,
+    );
+    expect(() => service.demonstrateLayerNormalization([])).toThrow(
+      BadRequestException,
+    );
   });
 
   it('stops the toy autoregressive trace when its EOS token is selected', () => {

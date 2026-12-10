@@ -7,7 +7,7 @@ import {
 describe('document chunking pipeline', () => {
   it('cleans control characters and normalizes whitespace', () => {
     expect(cleanDocumentText('  Hello\r\n\r\n world\u0000\t  test  ')).toBe(
-      'Hello\n\n world test',
+      'Hello\n\nworld test',
     );
   });
 
@@ -27,8 +27,18 @@ describe('document chunking pipeline', () => {
 
   it('detects duplicate and invalid chunks', () => {
     const result = validateChunks([
-      { content: 'This is a valid chunk of text.', index: 0, startChar: 0, endChar: 31 },
-      { content: 'This is a valid chunk of text.', index: 1, startChar: 31, endChar: 20 },
+      {
+        content: 'This is a valid chunk of text.',
+        index: 0,
+        startChar: 0,
+        endChar: 31,
+      },
+      {
+        content: 'This is a valid chunk of text.',
+        index: 1,
+        startChar: 31,
+        endChar: 20,
+      },
     ]);
 
     expect(result.isValid).toBe(false);

@@ -14,6 +14,9 @@ import { RetrievalOrchestrator } from './rag/retrieval-orchestrator';
 import { TransformerExplorerService } from './transformer-explorer.service';
 import { SelfAttentionExplorerService } from './self-attention-explorer.service';
 import { MultiHeadAttentionExplorerService } from './multi-head-attention-explorer.service';
+import { LlmGenerationExplorerService } from './llm-generation-explorer.service';
+import { GroundingExplorerService } from './grounding-explorer.service';
+import { Week4ExplorerService } from './week4-explorer.service';
 
 @Module({
   imports: [VectorModule, RetrievalModule],
@@ -27,6 +30,9 @@ import { MultiHeadAttentionExplorerService } from './multi-head-attention-explor
     TransformerExplorerService,
     SelfAttentionExplorerService,
     MultiHeadAttentionExplorerService,
+    LlmGenerationExplorerService,
+    GroundingExplorerService,
+    Week4ExplorerService,
     { provide: Reranker, useClass: LlmRerankerService },
   ],
   controllers: [AiController, RagController],
