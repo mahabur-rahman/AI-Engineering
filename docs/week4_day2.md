@@ -96,7 +96,7 @@ curl -i -X POST http://localhost:3000/ai/transformer/self-attention \
   -d '{"text":"alpha beta","embeddingDimension":2,"inputVectors":[[1,0]]}'
 ```
 
-The user has not run these manual requests yet; manual verification is pending.
+The learner supplied successful terminal outputs for the numerical example, causal-mask example, mismatched-vector 400 validation, and empty-input 400 validation on 2026-12-10. These confirm the Day 2 single-head endpoint only; Day 3 multi-head masking still has separate manual checks pending.
 
 ## Limitations
 
