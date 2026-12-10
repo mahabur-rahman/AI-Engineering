@@ -13,6 +13,17 @@ export interface SelfAttentionExplorerRequest {
 
 type Matrix = number[][];
 
+export interface AttentionCalculation {
+  rawScores: Matrix;
+  scaledScores: Matrix;
+  maskedScores: (number | null)[][];
+  weights: Matrix;
+  rowSums: number[];
+  output: Matrix;
+  dK: number;
+  scaleFactor: number;
+}
+
 const round = (value: number) => Number(value.toFixed(6));
 
 @Injectable()
@@ -83,30 +94,11 @@ export class SelfAttentionExplorerService {
     const queries = this.multiply(input, queryWeights);
     const keys = this.multiply(input, keyWeights);
     const values = this.multiply(input, valueWeights);
-    const rawScores = this.multiply(queries, this.transpose(keys));
-    const keyDimension = keys[0].length;
-    if (!Number.isInteger(keyDimension) || keyDimension <= 0) {
-      throw new BadRequestException('key projection must have a positive dK');
-    }
-    const scaleFactor = Math.sqrt(keyDimension);
-    const scaledScores = rawScores.map((row) =>
-      row.map((score) => score / scaleFactor),
-    );
     const causalMask = request.causalMask ?? false;
     const mask = tokens.map((_, queryIndex) =>
       tokens.map((__, keyIndex) => causalMask && keyIndex > queryIndex),
     );
-    const maskedScores = scaledScores.map((row, queryIndex) =>
-      row.map((score, keyIndex) => (mask[queryIndex][keyIndex] ? null : score)),
-    );
-    const weights = scaledScores.map((row, queryIndex) =>
-      this.softmax(
-        row.map((score, keyIndex) =>
-          mask[queryIndex][keyIndex] ? Number.NEGATIVE_INFINITY : score,
-        ),
-      ),
-    );
-    const output = this.multiply(weights, values);
+    const attention = this.calculateAttention(queries, keys, values, mask);
 
     return {
       educationalOnly: true,
@@ -137,23 +129,21 @@ export class SelfAttentionExplorerService {
       },
       attention: {
         formula: 'softmax((Q × Kᵀ) / √dK) × V',
-        rawScores: rawScores.map((row) => row.map(round)),
-        dK: keyDimension,
-        scaleFactor: round(scaleFactor),
-        scaledScores: scaledScores.map((row) => row.map(round)),
+        rawScores: attention.rawScores.map((row) => row.map(round)),
+        dK: attention.dK,
+        scaleFactor: round(attention.scaleFactor),
+        scaledScores: attention.scaledScores.map((row) => row.map(round)),
         causalMask: causalMask
           ? 'enabled: future positions are masked'
           : 'disabled',
         mask,
-        maskedScores,
-        weights: weights.map((row) => row.map(round)),
-        rowSums: weights.map((row) =>
-          round(row.reduce((sum, value) => sum + value, 0)),
-        ),
-        output: output.map((row) => row.map(round)),
+        maskedScores: attention.maskedScores,
+        weights: attention.weights.map((row) => row.map(round)),
+        rowSums: attention.rowSums.map(round),
+        output: attention.output.map((row) => row.map(round)),
         outputByToken: tokens.map((token, index) => ({
           token,
-          vector: output[index].map(round),
+          vector: attention.output[index].map(round),
         })),
       },
       heads: {
@@ -169,10 +159,93 @@ export class SelfAttentionExplorerService {
     };
   }
 
+  /** Shared scaled-dot-product core used by both single-head and multi-head demos. */
+  calculateAttention(
+    queries: Matrix,
+    keys: Matrix,
+    values: Matrix,
+    blockedMask?: boolean[][],
+  ): AttentionCalculation {
+    this.validateMatrix(queries, 'queries');
+    this.validateMatrix(keys, 'keys');
+    this.validateMatrix(values, 'values');
+    const sequenceLength = queries.length;
+    if (keys.length !== sequenceLength || values.length !== sequenceLength) {
+      throw new BadRequestException(
+        'queries, keys, and values must have the same sequence length',
+      );
+    }
+    if (queries[0].length !== keys[0].length) {
+      throw new BadRequestException('query and key dimensions must match');
+    }
+    if (blockedMask !== undefined) {
+      if (
+        !Array.isArray(blockedMask) ||
+        blockedMask.length !== sequenceLength ||
+        blockedMask.some(
+          (row) =>
+            !Array.isArray(row) ||
+            row.length !== sequenceLength ||
+            !row.every((value) => typeof value === 'boolean'),
+        )
+      ) {
+        throw new BadRequestException(
+          'blockedMask must be a square boolean matrix matching sequence length',
+        );
+      }
+    }
+
+    const rawScores = this.multiply(queries, this.transpose(keys));
+    const dK = keys[0].length;
+    if (!Number.isInteger(dK) || dK <= 0) {
+      throw new BadRequestException('key projection must have a positive dK');
+    }
+    const scaleFactor = Math.sqrt(dK);
+    const scaledScores = rawScores.map((row) =>
+      row.map((score) => score / scaleFactor),
+    );
+    const mask =
+      blockedMask ??
+      Array.from({ length: sequenceLength }, () =>
+        Array.from({ length: sequenceLength }, () => false),
+      );
+    const maskedScores = scaledScores.map((row, queryIndex) =>
+      row.map((score, keyIndex) => (mask[queryIndex][keyIndex] ? null : score)),
+    );
+    const weights = scaledScores.map((row, queryIndex) => {
+      // A fully blocked row has no valid probability distribution; define it as zero.
+      if (mask[queryIndex].every(Boolean)) {
+        return row.map(() => 0);
+      }
+      return this.softmax(
+        row.map((score, keyIndex) =>
+          mask[queryIndex][keyIndex] ? Number.NEGATIVE_INFINITY : score,
+        ),
+      );
+    });
+    const output = this.multiply(weights, values);
+
+    return {
+      rawScores,
+      scaledScores,
+      maskedScores,
+      weights,
+      rowSums: weights.map((row) => row.reduce((sum, value) => sum + value, 0)),
+      output,
+      dK,
+      scaleFactor,
+    };
+  }
+
   /** Stable row softmax: subtracting the maximum prevents exponential overflow. */
   softmax(scores: number[]): number[] {
     if (!Array.isArray(scores) || scores.length === 0) {
       throw new BadRequestException('softmax row must not be empty');
+    }
+    if (scores.some((score) => Number.isNaN(score) || score === Infinity)) {
+      throw new BadRequestException(
+        'softmax scores must not contain NaN or positive Infinity',
+      );
     }
     const finite = scores.filter(Number.isFinite);
     if (finite.length === 0) {
@@ -234,7 +307,7 @@ export class SelfAttentionExplorerService {
         'matrix dimensions do not match for multiplication',
       );
     }
-    return left.map((row) =>
+    const result = left.map((row) =>
       right[0].map((_, column) =>
         row.reduce(
           (sum, value, index) => sum + value * right[index][column],
@@ -242,6 +315,12 @@ export class SelfAttentionExplorerService {
         ),
       ),
     );
+    if (result.some((row) => row.some((value) => !Number.isFinite(value)))) {
+      throw new BadRequestException(
+        'matrix multiplication produced a non-finite result; use smaller finite values',
+      );
+    }
+    return result;
   }
 
   private transpose(matrix: Matrix): Matrix {
