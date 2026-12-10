@@ -13,6 +13,7 @@ import { ParentContextService } from './rag/parent-context.service';
 import { RetrievalOrchestrator } from './rag/retrieval-orchestrator';
 import { TransformerExplorerService } from './transformer-explorer.service';
 import { SelfAttentionExplorerService } from './self-attention-explorer.service';
+import { MultiHeadAttentionExplorerService } from './multi-head-attention-explorer.service';
 
 @Module({
   imports: [VectorModule, RetrievalModule],
@@ -25,6 +26,7 @@ import { SelfAttentionExplorerService } from './self-attention-explorer.service'
     RetrievalOrchestrator,
     TransformerExplorerService,
     SelfAttentionExplorerService,
+    MultiHeadAttentionExplorerService,
     { provide: Reranker, useClass: LlmRerankerService },
   ],
   controllers: [AiController, RagController],

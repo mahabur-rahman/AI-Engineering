@@ -686,3 +686,4 @@ file:///C:/Users/PC-4/AppData/Local/Temp/claude/c--Users-PC-4-Desktop-Proxy-Port
 Supplementary study progress — Week 4 Day 1, Transformer Architecture Fundamentals: educational Architecture Explorer is implemented, 13 unit tests pass, and manual terminal checks were confirmed on 2026-12-09. See [week4_day1.md](week4_day1.md).
 
 Supplementary study progress — Week 4 Day 2, Self-Attention and Q/K/V: educational single-head Self-Attention Explorer and unit tests are implemented; automated verification is recorded in [week4_day2.md](week4_day2.md). Manual terminal verification is pending the learner's run.
+Supplementary study progress — Week 4 Day 3, Multi-Head Attention and Attention Masking: implementation is complete; 35 focused Day 1–3 tests, scoped lint, type-check, and build passed. Manual terminal verification is pending the learner's run. See [week4_day3.md](week4_day3.md).

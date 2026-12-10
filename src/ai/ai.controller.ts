@@ -6,6 +6,8 @@ import { TransformerExplorerRequestDto } from './dto/transformer-explorer-reques
 import { TransformerExplorerService } from './transformer-explorer.service';
 import { SelfAttentionExplorerRequestDto } from './dto/self-attention-explorer-request.dto';
 import { SelfAttentionExplorerService } from './self-attention-explorer.service';
+import { MultiHeadAttentionExplorerRequestDto } from './dto/multi-head-attention-explorer-request.dto';
+import { MultiHeadAttentionExplorerService } from './multi-head-attention-explorer.service';
 import type {
   ClassificationExample,
   InvoiceData,
@@ -22,6 +24,7 @@ export class AiController {
     private readonly aiService: AiService,
     private readonly transformerExplorer: TransformerExplorerService,
     private readonly selfAttentionExplorer: SelfAttentionExplorerService,
+    private readonly multiHeadAttentionExplorer: MultiHeadAttentionExplorerService,
   ) {}
 
   @Post('transformer/explorer')
@@ -32,6 +35,13 @@ export class AiController {
   @Post('transformer/self-attention')
   exploreSelfAttention(@Body() body: SelfAttentionExplorerRequestDto = {}) {
     return this.selfAttentionExplorer.explore(body);
+  }
+
+  @Post('transformer/multi-head-attention')
+  exploreMultiHeadAttention(
+    @Body() body: MultiHeadAttentionExplorerRequestDto = {},
+  ) {
+    return this.multiHeadAttentionExplorer.explore(body);
   }
 
   @Post('generate')
