@@ -276,7 +276,7 @@ The in-memory storage is single-process and ephemeral, and the exercises are not
 - [x] Automated regression and HTTP integration suite (32 suites / 219 tests).
 - [x] Type-check, build, scoped lint, and diff check.
 - [ ] Learner manual terminal verification — pending learner output.
-- [ ] Git commit, branch push, main integration, and return to original branch — pending.
+- [x] Code committed and pushed on `staging` (`66aae5f`), merged and pushed to `main` (`fa856d3`); synced back to `staging`.
 
 ## Dependency audit
 
