@@ -17,9 +17,10 @@ import { MultiHeadAttentionExplorerService } from './multi-head-attention-explor
 import { LlmGenerationExplorerService } from './llm-generation-explorer.service';
 import { GroundingExplorerService } from './grounding-explorer.service';
 import { Week4ExplorerService } from './week4-explorer.service';
+import { PromptEngineeringModule } from './prompts/prompt-engineering.module';
 
 @Module({
-  imports: [VectorModule, RetrievalModule],
+  imports: [VectorModule, RetrievalModule, PromptEngineeringModule],
   providers: [
     AiService,
     RagService,

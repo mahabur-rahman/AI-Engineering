@@ -23,7 +23,15 @@
 
 ## Description
 
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
+AI Engineering learning project built on NestJS, TypeScript, PostgreSQL/pgvector, and local Ollama workflows.
+
+## Learning modules
+
+- [Week 3 retrieval guides](docs/AI_Engineering_6Month_Roadmap.md)
+- [Week 4 Transformer and LLM explorers](docs/week4_integration.md)
+- [Week 5 Prompt Engineering Learning Lab](docs/week5_prompt_engineering.md)
+
+Week 5 exercises are exposed as REST endpoints under `/ai/prompts`. They build and validate prompts locally; they do not call an LLM. Start the API with `npm run start:dev` and follow the linked guide for request examples and limitations.
 
 ## Project setup
 
