@@ -698,3 +698,19 @@ The historical Week 4 roadmap section above is titled “RAG Pipeline: Generatio
 | 7 — Quality and docs | Complete: coverage matrix, endpoint guides, limitations, automated tests, and verification notes updated | Pass: full suite 28/28, 191/191 | Pending learner terminal output for new Day 3–6 endpoints |
 
 Quality verification: full Jest suite passed (28 suites, 191 tests); TypeScript type-check, build, scoped ESLint for changed TypeScript files, and `git diff --check` passed. Repository-wide ESLint still reports pre-existing violations in untouched files; learner terminal verification remains separate and pending as listed above.
+
+## Supplementary Week 5 Prompt Engineering Coding Coverage
+
+The historical Week 5 section above remains the roadmap's “Tool-Calling + AI Agents” curriculum. This separately requested Week 5 Prompt Engineering track is recorded here without replacing that learning plan. The full concept, API, security, interview, manual-testing, and limitation guide is [week5_prompt_engineering.md](week5_prompt_engineering.md).
+
+| Day | Implementation | Automated checks | Manual learner check |
+| --- | --- | --- | --- |
+| 1 — Prompt structure and hierarchy | Implemented: separated sections, assembly, mock conflicts, examples | Pass: full suite included | Pending |
+| 2 — Zero-shot, few-shot, and techniques | Implemented: six builders, five scenarios, comparison, fixed mock fixture | Pass: full suite included | Pending |
+| 3 — Structured prompting | Implemented: object/nested/array/enum/text builder and syntax/shape validator | Pass: full suite included | Pending |
+| 4 — Templates | Implemented: CRUD, examples, reset/load, safe substitution, required/default variables | Pass: full suite included | Pending |
+| 5 — Reliability and security | Implemented: threat examples, untrusted context, heuristic signals, output checks | Pass: full suite included | Pending |
+| 6 — Versioning and regression | Implemented: immutable snapshots, compare/restore, deterministic assertions and mock fixtures | Pass: full suite included | Pending |
+| 7 — Integration and docs | Implemented: `/ai/prompts` Learning Lab API, module integration, docs and manual command guide | Pass: HTTP and full suite | Pending |
+
+Dependency audit: no new packages required. Automated checks: 32 Jest suites / 219 tests passed; TypeScript type-check, build, changed-file ESLint, and `git diff --check` passed. Repository-wide ESLint still reports violations in untouched existing files; details are in the Week 5 guide. Git status: pending commit/push/main integration. Manual API results have not been supplied by the learner.
