@@ -1,0 +1,83 @@
+export type LlmRole = 'system' | 'user' | 'assistant';
+
+export interface LlmMessage {
+  role: LlmRole;
+  content: string;
+}
+
+export interface LlmGenerationOptions {
+  temperature: number;
+  topP: number;
+  maxOutputTokens: number;
+  stop?: string[];
+}
+
+export interface LlmRequest {
+  provider: 'ollama';
+  model: string;
+  messages: LlmMessage[];
+  options: LlmGenerationOptions;
+}
+
+export interface LlmUsage {
+  inputTokens: number | null;
+  outputTokens: number | null;
+  totalTokens: number | null;
+  source: 'provider' | 'unavailable';
+}
+
+export interface LlmNormalizedResponse {
+  requestId: string;
+  provider: 'ollama';
+  model: string;
+  content: string;
+  finishReason: string | null;
+  usage: LlmUsage;
+  latencyMs: number;
+  status: 'completed';
+}
+
+export type LlmStreamEvent =
+  | { type: 'text_delta'; text: string }
+  | { type: 'usage'; usage: LlmUsage }
+  | { type: 'provider_metadata'; finishReason: string | null };
+
+export interface LlmStreamResult {
+  model: string;
+  events: AsyncIterable<LlmStreamEvent>;
+}
+
+export interface LlmModelInfo {
+  name: string;
+  sizeBytes: number | null;
+  modifiedAt: string | null;
+  digest: string | null;
+}
+
+export interface LlmUsageRecord {
+  requestId: string;
+  provider: 'ollama';
+  model: string;
+  timestamp: string;
+  latencyMs: number;
+  status: 'completed' | 'failed' | 'cancelled';
+  streaming: boolean;
+  inputTokens: number | null;
+  outputTokens: number | null;
+  totalTokens: number | null;
+  usageSource: 'provider' | 'unavailable';
+  retries: number;
+  errorCategory?: string;
+}
+
+export interface LlmProviderCapabilities {
+  provider: 'ollama';
+  configured: boolean;
+  enabled: boolean;
+  streaming: boolean;
+  cancellation: boolean;
+  usageMetadata: boolean;
+  roles: LlmRole[];
+  parameters: string[];
+  authentication: 'local-runtime';
+}
