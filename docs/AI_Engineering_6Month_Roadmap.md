@@ -714,3 +714,11 @@ The historical Week 5 section above remains the roadmap's “Tool-Calling + AI A
 | 7 — Integration and docs | Implemented: `/ai/prompts` Learning Lab API, module integration, docs and manual command guide | Pass: HTTP and full suite | Pending |
 
 Dependency audit: no new packages required. Automated checks: 32 Jest suites / 219 tests passed; TypeScript type-check, build, changed-file ESLint, and `git diff --check` passed. Repository-wide ESLint still reports violations in untouched existing files; details are in the Week 5 guide. Git status: Week 5 code commit `66aae5f` pushed to `staging`; merged to `main` in `fa856d3` and pushed; current work is back on `staging`. Manual API results have not been supplied by the learner.
+
+## Week 6 — LLM APIs and Provider Integration
+
+| Day | Focus | Backend implementation | Status |
+| --- | --- | --- | --- |
+| Week 6 | LLM APIs, provider integration, streaming, reliability, and observability | NestJS LLM API module with local Ollama provider, request validation, optional development/required production bearer auth, usage reporting, bounded retry, process-local rate/concurrency limits, cancellation, and SSE streaming | Implemented; automated checks passed. Learner terminal verification remains pending. |
+
+See [Week 6 LLM API implementation guide](week6_llm_apis.md) for endpoints, configuration, test results, and manual commands.

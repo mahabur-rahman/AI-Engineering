@@ -30,8 +30,11 @@ AI Engineering learning project built on NestJS, TypeScript, PostgreSQL/pgvector
 - [Week 3 retrieval guides](docs/AI_Engineering_6Month_Roadmap.md)
 - [Week 4 Transformer and LLM explorers](docs/week4_integration.md)
 - [Week 5 Prompt Engineering Learning Lab](docs/week5_prompt_engineering.md)
+- [Week 6 LLM API backend](docs/week6_llm_apis.md)
 
 Week 5 exercises are exposed as REST endpoints under `/ai/prompts`. They build and validate prompts locally; they do not call an LLM. Start the API with `npm run start:dev` and follow the linked guide for request examples and limitations.
+
+Week 6 backend endpoints under `/ai/llm` integrate the existing local-first Ollama runtime for normalized generation and actual SSE streaming. No cloud provider or frontend is required; see the Week 6 guide for configuration and verification steps.
 
 ## Project setup
 
