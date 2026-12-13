@@ -33,6 +33,13 @@ describe('LLM API HTTP integration', () => {
       roles: ['system', 'user', 'assistant'] as const,
       parameters: ['temperature', 'topP', 'maxOutputTokens', 'stop'],
       authentication: 'local-runtime' as const,
+      structuredOutput: {
+        jsonMode: true,
+        jsonSchema: true,
+        strictSchemaEnforcement: false,
+        supportedSchemaFeatures: ['type', 'properties', 'required'],
+        limitations: ['Mock does not guarantee semantic correctness.'],
+      },
     },
     listModels: jest
       .fn()

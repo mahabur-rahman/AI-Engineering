@@ -14,6 +14,13 @@ export interface LlmProviderAdapter {
     streaming: boolean;
     cancellation: boolean;
     usageMetadata: boolean;
+    structuredOutput: {
+      jsonMode: boolean;
+      jsonSchema: boolean;
+      strictSchemaEnforcement: boolean;
+      supportedSchemaFeatures: readonly string[];
+      limitations: readonly string[];
+    };
     roles: readonly ('system' | 'user' | 'assistant')[];
     parameters: readonly string[];
   };

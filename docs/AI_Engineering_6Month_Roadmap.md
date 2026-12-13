@@ -722,3 +722,22 @@ Dependency audit: no new packages required. Automated checks: 32 Jest suites / 2
 | Week 6 | LLM APIs, provider integration, streaming, reliability, and observability | NestJS LLM API module with local Ollama provider, request validation, optional development/required production bearer auth, usage reporting, bounded retry, process-local rate/concurrency limits, cancellation, and SSE streaming | Implemented; automated checks passed. Learner terminal verification remains pending. |
 
 See [Week 6 LLM API implementation guide](week6_llm_apis.md) for endpoints, configuration, test results, and manual commands.
+
+## Week 7 — Structured Outputs and Validation
+
+| Area | Implementation / learning coverage | Status |
+| --- | --- | --- |
+| Structured formats | Plain JSON, JSON mode, JSON Schema mode, and explicit prompt-only fallback are distinguished | Implemented |
+| Schema registry | Four static, versioned schemas with IDs, details, generated Draft 7 JSON Schema | Implemented; no DB persistence |
+| TypeScript runtime validation | Existing Zod 4 plus Ajv 8 JSON Schema validation | Implemented |
+| Provider support | Ollama `format:"json"` and JSON Schema mapping; strict enforcement not claimed; compatibility checked | Implemented; installed model/server behavior varies |
+| Safe parsing and security | Parse-only JSON/fence handling, safe error classes, size/depth/array limits, prototype-key rejection | Implemented |
+| Business validation | Invoice arithmetic/date/currency checks; sales lead score/qualification policy | Implemented |
+| Retry and repair | Existing Week 6 transport retry retained; max 2 structured repair attempts, cancellation and total timeout | Implemented |
+| API and contract | Auth-protected schema list/details, capability, independent validation, structured generation; OpenAPI 3.1 YAML | Implemented |
+| Automated and provider verification | 41 Jest suites / 294 tests; type-check, scoped lint, build, OpenAPI YAML parse; live Ollama `llama3.2:3b` JSON Schema generation and independent validation | Automated and real local provider checks passed; learner terminal check pending |
+| Pydantic | Equivalent role documented for Python; no Python service added | Conceptual only; not implemented |
+
+See [Week 7 Structured Outputs guide](week7_structured_outputs.md) and [OpenAPI contract](openapi-week7-structured-output.yaml). Do not treat a schema-valid response as authorization or proof of factual correctness.
+
+Security audit note (2026-12-13): Zod was updated to 4.6.7 to resolve its advisory. `npm audit --omit=dev` still reports 10 existing production dependency advisories (8 high, 1 critical, 1 moderate); Prisma fix requires a major upgrade, and the non-force audit fix command could not resolve an unavailable `multer@2.5.0` package. No force or major upgrade was applied. See the Week 7 guide for details.

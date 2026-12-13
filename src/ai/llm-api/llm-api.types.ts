@@ -17,6 +17,8 @@ export interface LlmRequest {
   model: string;
   messages: LlmMessage[];
   options: LlmGenerationOptions;
+  /** Ollama accepts either JSON mode or a JSON Schema object in `format`. */
+  format?: 'json' | Record<string, unknown>;
 }
 
 export interface LlmUsage {
@@ -80,4 +82,11 @@ export interface LlmProviderCapabilities {
   roles: LlmRole[];
   parameters: string[];
   authentication: 'local-runtime';
+  structuredOutput: {
+    jsonMode: boolean;
+    jsonSchema: boolean;
+    strictSchemaEnforcement: boolean;
+    supportedSchemaFeatures: string[];
+    limitations: string[];
+  };
 }
