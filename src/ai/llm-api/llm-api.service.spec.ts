@@ -60,6 +60,13 @@ describe('LlmApiService', () => {
         roles: ['system', 'user', 'assistant'],
         parameters: ['temperature', 'topP', 'maxOutputTokens', 'stop'],
         authentication: 'local-runtime',
+        structuredOutput: {
+          jsonMode: true,
+          jsonSchema: true,
+          strictSchemaEnforcement: false,
+          supportedSchemaFeatures: ['type', 'properties', 'required'],
+          limitations: ['Test adapter does not promise semantic correctness.'],
+        },
       },
       listModels: jest.fn().mockResolvedValue([
         {
@@ -125,6 +132,7 @@ describe('LlmApiService', () => {
     for (const bad of [
       {},
       { ...input, rogue: true },
+      { ...input, format: { type: 'object' } },
       { messages: [{ role: 'tool', content: 'x' }] },
       { messages: [{ role: 'user', content: 'x'.repeat(100001) }] },
     ]) {

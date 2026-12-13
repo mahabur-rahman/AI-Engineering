@@ -19,6 +19,7 @@ import { GroundingExplorerService } from './grounding-explorer.service';
 import { Week4ExplorerService } from './week4-explorer.service';
 import { PromptEngineeringModule } from './prompts/prompt-engineering.module';
 import { LlmApiModule } from './llm-api/llm-api.module';
+import { StructuredOutputModule } from './structured-output/structured-output.module';
 
 @Module({
   imports: [
@@ -26,6 +27,7 @@ import { LlmApiModule } from './llm-api/llm-api.module';
     RetrievalModule,
     PromptEngineeringModule,
     LlmApiModule,
+    StructuredOutputModule,
   ],
   providers: [
     AiService,

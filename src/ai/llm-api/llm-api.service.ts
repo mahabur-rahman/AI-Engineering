@@ -90,6 +90,13 @@ export class LlmApiService {
       roles: [...adapterCapabilities.roles],
       parameters: [...adapterCapabilities.parameters],
       authentication: 'local-runtime',
+      structuredOutput: {
+        ...adapterCapabilities.structuredOutput,
+        supportedSchemaFeatures: [
+          ...adapterCapabilities.structuredOutput.supportedSchemaFeatures,
+        ],
+        limitations: [...adapterCapabilities.structuredOutput.limitations],
+      },
     };
   }
 
@@ -187,6 +194,25 @@ export class LlmApiService {
     clientKey: string,
     signal: AbortSignal,
   ): Promise<LlmNormalizedResponse> {
+    return this.generateInternal(input, clientKey, signal);
+  }
+
+  /** Internal application seam for allowlisted structured schemas. */
+  async generateStructured(
+    input: unknown,
+    clientKey: string,
+    signal: AbortSignal,
+    format?: LlmRequest['format'],
+  ): Promise<LlmNormalizedResponse> {
+    return this.generateInternal(input, clientKey, signal, format);
+  }
+
+  private async generateInternal(
+    input: unknown,
+    clientKey: string,
+    signal: AbortSignal,
+    format?: LlmRequest['format'],
+  ): Promise<LlmNormalizedResponse> {
     const requestId = randomUUID();
     const started = Date.now();
     let slotReserved = false;
@@ -195,7 +221,7 @@ export class LlmApiService {
     try {
       this.reserveRequest(clientKey);
       slotReserved = true;
-      const request = await this.prepare(input, signal);
+      const request = await this.prepare(input, signal, format);
       model = request.model;
       const result = await this.withRetries(
         () => this.ollama.generate(request, requestId, signal),
@@ -497,6 +523,7 @@ export class LlmApiService {
   private async prepare(
     input: unknown,
     signal: AbortSignal,
+    providerFormat?: LlmRequest['format'],
   ): Promise<LlmRequest> {
     if (!this.enabled())
       throw new LlmProviderError(
@@ -556,6 +583,7 @@ export class LlmApiService {
       model,
       messages: parsed.messages,
       options,
+      ...(providerFormat ? { format: providerFormat } : {}),
     };
   }
 

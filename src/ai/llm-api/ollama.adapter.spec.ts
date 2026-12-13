@@ -157,6 +157,61 @@ describe('OllamaAdapter', () => {
     });
   });
 
+  it.each([
+    ['json', 'json'],
+    [
+      {
+        type: 'object',
+        properties: { answer: { type: 'string' } },
+        required: ['answer'],
+      },
+      {
+        type: 'object',
+        properties: { answer: { type: 'string' } },
+        required: ['answer'],
+      },
+    ],
+  ] as const)(
+    'forwards structured format to Ollama without rewriting the schema',
+    async (format, expectedFormat) => {
+      (global.fetch as jest.Mock).mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            message: { content: '{"answer":"ok"}' },
+            done: true,
+          }),
+          { status: 200 },
+        ),
+      );
+      await adapter.generate(
+        { ...request, format },
+        'req-structured',
+        new AbortController().signal,
+      );
+      const [, init] = (global.fetch as jest.Mock).mock.calls[0] as [
+        string,
+        RequestInit,
+      ];
+      expect(
+        JSON.parse(typeof init.body === 'string' ? init.body : '') as unknown,
+      ).toMatchObject({
+        format: expectedFormat,
+        stream: false,
+      });
+    },
+  );
+
+  it('reports Ollama JSON and JSON Schema support without claiming strict enforcement', () => {
+    expect(adapter.capabilities.structuredOutput).toMatchObject({
+      jsonMode: true,
+      jsonSchema: true,
+      strictSchemaEnforcement: false,
+    });
+    expect(
+      adapter.capabilities.structuredOutput.limitations.length,
+    ).toBeGreaterThan(0);
+  });
+
   it('normalizes Retry-After from provider rate limits', async () => {
     (global.fetch as jest.Mock).mockResolvedValue(
       new Response('busy', { status: 429, headers: { 'Retry-After': '2' } }),

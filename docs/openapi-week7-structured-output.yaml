@@ -1,0 +1,181 @@
+openapi: 3.1.0
+info:
+  title: AI Engineering Week 7 Structured Output API
+  version: 1.0.0
+  description: >-
+    Backend-only structured generation. All provider output is parsed and
+    independently validated before it is returned as validated data.
+servers:
+  - url: http://localhost:3000
+security:
+  - BearerAuth: []
+paths:
+  /ai/llm/structured/schemas:
+    get:
+      summary: List built-in versioned schemas
+      responses:
+        '200':
+          description: Schema metadata
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [schemas]
+                properties:
+                  schemas:
+                    type: array
+                    items: { $ref: '#/components/schemas/SchemaMetadata' }
+  /ai/llm/structured/schemas/{schemaId}:
+    get:
+      summary: Get schema metadata and JSON Schema definition
+      parameters:
+        - in: path
+          name: schemaId
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Versioned JSON Schema definition }
+        '404': { description: Unknown schema ID }
+  /ai/llm/structured/capabilities:
+    get:
+      summary: Inspect provider structured-output capabilities
+      responses:
+        '200': { description: Provider capability and limitation details }
+  /ai/llm/structured/validate:
+    post:
+      summary: Validate supplied JSON without calling an LLM
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/IndependentValidationRequest' }
+      responses:
+        '201':
+          description: Validation result and validated data only when valid
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ValidationResult' }
+        '400': { description: Invalid request or unsafe/oversized data }
+        '404': { description: Unknown schema ID }
+  /ai/llm/structured/generate:
+    post:
+      summary: Generate, parse, schema-validate and business-validate structured output
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/StructuredGenerationRequest' }
+            examples:
+              supportTicket:
+                value:
+                  schemaId: support-ticket-classification
+                  mode: json_schema
+                  messages:
+                    - role: user
+                      content: 'Classify this ticket: The refund has not arrived after a week.'
+                  repair: { enabled: true, maxAttempts: 1 }
+      responses:
+        '201':
+          description: Successfully validated structured output
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StructuredGenerationResult' }
+        '400': { description: Invalid request }
+        '404': { description: Unknown schema ID or unavailable model }
+        '422': { description: Unsupported schema capability or output validation/repair exhaustion }
+        '429': { description: Existing Week 6 rate/concurrency limit }
+        '502': { description: Provider failure }
+        '503': { description: Provider unavailable }
+        '504': { description: Provider or structured-operation timeout }
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      description: Optional in development; required in production through LLM_API_AUTH_KEY.
+  schemas:
+    SchemaMetadata:
+      type: object
+      required: [id, name, version, description, schemaRef]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        version: { type: integer }
+        description: { type: string }
+        schemaRef: { type: string }
+    Message:
+      type: object
+      additionalProperties: false
+      required: [role, content]
+      properties:
+        role: { type: string, enum: [system, user, assistant] }
+        content: { type: string, minLength: 1, maxLength: 50000 }
+    RepairPolicy:
+      type: object
+      additionalProperties: false
+      properties:
+        enabled: { type: boolean, default: true }
+        maxAttempts: { type: integer, minimum: 0, maximum: 2, default: 1 }
+    StructuredGenerationRequest:
+      type: object
+      additionalProperties: false
+      required: [schemaId, messages]
+      properties:
+        provider: { type: string, const: ollama }
+        model: { type: string, maxLength: 200 }
+        schemaId:
+          type: string
+          enum: [customer-information, invoice-extraction, support-ticket-classification, sales-lead-qualification]
+        mode: { type: string, enum: [json, json_schema, text_fallback], default: json_schema }
+        messages: { type: array, minItems: 1, maxItems: 100, items: { $ref: '#/components/schemas/Message' } }
+        temperature: { type: number, minimum: 0, maximum: 2 }
+        topP: { type: number, exclusiveMinimum: 0, maximum: 1 }
+        maxOutputTokens: { type: integer, minimum: 1, maximum: 32768 }
+        repair: { $ref: '#/components/schemas/RepairPolicy' }
+    IndependentValidationRequest:
+      type: object
+      additionalProperties: false
+      required: [schemaId, data]
+      properties:
+        schemaId: { type: string }
+        data: {}
+    ValidationIssue:
+      type: object
+      required: [path, code, message]
+      properties:
+        path: { type: string }
+        code: { type: string }
+        expected: { type: string }
+        actualType: { type: string }
+        message: { type: string }
+    ValidationResult:
+      type: object
+      required: [valid, layer, schemaId, schemaVersion, errors, llmCall]
+      properties:
+        valid: { type: boolean }
+        layer: { type: string }
+        schemaId: { type: string }
+        schemaVersion: { type: integer }
+        errors: { type: array, items: { $ref: '#/components/schemas/ValidationIssue' } }
+        data: {}
+        llmCall: { type: boolean, const: false }
+    StructuredGenerationResult:
+      type: object
+      required: [requestId, provider, model, schemaId, schemaVersion, schemaRef, mode, validationStatus, data, attempts, repairCount, usage, latencyMs]
+      properties:
+        requestId: { type: string, format: uuid }
+        provider: { type: string, const: ollama }
+        model: { type: string }
+        schemaId: { type: string }
+        schemaVersion: { type: integer }
+        schemaRef: { type: string }
+        mode: { type: string, enum: [json, json_schema, text_fallback] }
+        validationStatus: { type: string, const: passed }
+        data: {}
+        attempts: { type: integer }
+        repairCount: { type: integer }
+        usage: { type: object }
+        latencyMs: { type: number }
+        providerGenerationLatencyMs: { type: number }
+        providerSchemaConstrained: { type: boolean }
+        strictSchemaEnforcement: { type: boolean, const: false }
