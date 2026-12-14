@@ -735,9 +735,11 @@ See [Week 6 LLM API implementation guide](week6_llm_apis.md) for endpoints, conf
 | Business validation | Invoice arithmetic/date/currency checks; sales lead score/qualification policy | Implemented |
 | Retry and repair | Existing Week 6 transport retry retained; max 2 structured repair attempts, cancellation and total timeout | Implemented |
 | API and contract | Auth-protected schema list/details, capability, independent validation, structured generation; OpenAPI 3.1 YAML | Implemented |
-| Automated and provider verification | 41 Jest suites / 294 tests; type-check, scoped lint, build, OpenAPI YAML parse; live Ollama `llama3.2:3b` JSON Schema generation and independent validation | Automated and real local provider checks passed; learner terminal check pending |
+| Automated and provider verification | 41 Jest suites / 294 tests; type-check, scoped lint, build, OpenAPI YAML parse; live Ollama `llama3.2:3b` JSON Schema generation and independent validation; learner terminal checks for all three generation modes, validation, business rules, error handling, and repair | Automated, real provider, and learner terminal checks passed; repair recovery is not guaranteed |
 | Pydantic | Equivalent role documented for Python; no Python service added | Conceptual only; not implemented |
 
 See [Week 7 Structured Outputs guide](week7_structured_outputs.md) and [OpenAPI contract](openapi-week7-structured-output.yaml). Do not treat a schema-valid response as authorization or proof of factual correctness.
 
 Security audit note (2026-12-13): Zod was updated to 4.6.7 to resolve its advisory. `npm audit --omit=dev` still reports 10 existing production dependency advisories (8 high, 1 critical, 1 moderate); Prisma fix requires a major upgrade, and the non-force audit fix command could not resolve an unavailable `multer@2.5.0` package. No force or major upgrade was applied. See the Week 7 guide for details.
+
+Provider compatibility note (2026-12-14): learner testing found Ollama requires JSON Schema `pattern` values to be anchored with `^` and `$`. The unanchored plain-text pattern was removed from bounded text schemas; the regression test and build passed, and learner `json_schema` generation then returned HTTP 201 with `providerSchemaConstrained:true`. See the Week 7 guide for the full terminal verification record.

@@ -31,6 +31,8 @@ Only the successful path returns `data`. The raw provider response is not passed
 
 The adapter advertises JSON mode and JSON Schema mode. `strictSchemaEnforcement` is **false** because installed Ollama versions and models can differ and shape constraints do not prove the meaning is right. All modes pass through Ajv, Zod, and configured business validation. Unknown schema keywords are rejected before calling the provider; no constraints are silently stripped.
 
+Ollama converts JSON Schema patterns to grammar rules and requires patterns to be anchored with `^` and `$`. Built-in bounded plain-text fields therefore use `minLength`/`maxLength` instead of an unanchored whitespace pattern. These fields enforce non-empty string length, but do not reject a string containing only whitespace. Some provider rejection errors may still be summarized by the API as `invalid_request`; test the exact registered schema against the installed Ollama version when diagnosing compatibility.
+
 No Swagger package existed in the repository. The API contract is provided as a checked-in [OpenAPI 3.1 document](openapi-week7-structured-output.yaml) and this guide; there is no Swagger UI route.
 
 ## Registry and built-in schema versions
@@ -161,7 +163,7 @@ git diff --check
 
 Mocked tests never make paid or external provider calls. Real local Ollama tests are optional and must be reported separately from mocked tests and learner-run curl checks.
 
-### Verification record — 2026-12-13
+### Automated verification record — 2026-12-13
 
 - Focused Week 7 + Week 6 provider/API tests: **8 suites, 72 tests passed**.
 - Full Jest suite: **41 suites, 294 tests passed**.
@@ -171,8 +173,19 @@ Mocked tests never make paid or external provider calls. Real local Ollama tests
 - `git diff --check`: passed.
 - OpenAPI YAML parsed successfully with the system PyYAML parser.
 - Real local Ollama: version `0.32.15`, model `llama3.2:3b` already installed. A real `json_schema` support-ticket request returned HTTP 201, `validationStatus:"passed"`, `attempts:1`, `repairCount:0`, and provider-reported 194 input / 31 output / 225 total tokens. Generation took about 54 seconds. A separate `/validate` request returned `valid:true` and `llmCall:false`. No model was downloaded and no paid provider was called. The temporary server on port 3302 was stopped.
-- Learner-run terminal checks against their own server remain pending.
+- Learner-run terminal verification was still pending on this date; see the separate 2026-12-14 record below.
 - `npm audit --omit=dev` reports **10 pre-existing production dependency advisories** after updating Zod: 8 high, 1 critical, and 1 moderate. The Zod 4.5.2 advisory was resolved by updating Zod to 4.6.7. Prisma advisories report a fix at Prisma 7.10.1 (major upgrade from the project's Prisma 6 line). A non-force `npm audit fix --omit=dev` could not complete because the registry requested unavailable `multer@2.5.0`; no forced or major upgrades were applied. This dependency audit finding is separate from Week 7 test results.
+
+### Learner terminal verification and compatibility fix — 2026-12-14
+
+- The learner's initial `json_schema` request returned HTTP 400. A direct Ollama probe showed the exact cause: its schema-to-grammar conversion requires every `pattern` to start with `^` and end with `$`; the generated support-ticket `summary` schema had an unanchored `\\S` pattern.
+- Updated bounded plain-text fields to use string length constraints without that unanchored pattern. Added a registry regression test. Focused registry tests passed (**7 tests**) and `npm run build` passed after the fix.
+- The learner reran support-ticket generation in `json_schema` mode: HTTP 201, `validationStatus:"passed"`, and `providerSchemaConstrained:true`.
+- Constrained generation normalized requested invalid enum values into allowed values and returned a schema-valid result, as expected for the mode.
+- `json` mode with deliberately invalid enum values returned HTTP 422 and `json_schema_validation_error`; `rawOutputReturned:false`.
+- Repair was enabled for one retry on the same deliberately invalid request. It made the second attempt (`attempts:2`, `repairCount:1`) but the model still returned invalid enum values, so the API safely returned HTTP 422. This verifies bounded repair failure handling, not successful repair recovery.
+- `text_fallback` generation returned HTTP 201 and passed independent validation; `providerSchemaConstrained:false`.
+- Invoice validation with mismatched `total` returned `business_validation_error` / `total_mismatch`, with `llmCall:false`. Unknown schema lookup returned 404. `repair.maxAttempts:3` returned 400 with a `too_big` issue.
 
 ## Dependencies and known limitations
 

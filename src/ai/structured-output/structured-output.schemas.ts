@@ -1,6 +1,8 @@
 import { z } from 'zod';
 
-const boundedText = (max = 2_000) => z.string().min(1).max(max).regex(/\S/);
+// Keep plain-text fields compatible with Ollama's JSON-Schema-to-grammar
+// conversion, which requires provider-side patterns to be anchored.
+const boundedText = (max = 2_000) => z.string().min(1).max(max);
 const money = z.number().finite().min(0).max(1_000_000_000_000);
 
 export const CustomerInformationSchema = z

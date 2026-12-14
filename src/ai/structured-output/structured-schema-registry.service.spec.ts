@@ -34,6 +34,19 @@ describe('StructuredSchemaRegistryService', () => {
     }
   });
 
+  it('keeps support summary free of an Ollama-incompatible unanchored pattern', () => {
+    const supportSchema = registry.details('support-ticket-classification')
+      .jsonSchema as {
+      properties?: { summary?: Record<string, unknown> };
+    };
+    expect(supportSchema.properties?.summary).toMatchObject({
+      type: 'string',
+      minLength: 1,
+      maxLength: 1_000,
+    });
+    expect(supportSchema.properties?.summary).not.toHaveProperty('pattern');
+  });
+
   it('rejects unknown schema IDs', () => {
     expect(() => registry.get('missing')).toThrow('Unknown structured schema');
   });
