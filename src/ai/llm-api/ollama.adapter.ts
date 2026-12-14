@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { randomUUID } from 'node:crypto';
 import { LlmProviderError, isAbortError } from './llm-api.errors';
 import { LlmProviderAdapter } from './llm-provider.adapter';
 import {
@@ -8,12 +9,22 @@ import {
   LlmNormalizedResponse,
   LlmRequest,
   LlmStreamEvent,
+  LlmToolCall,
   LlmUsage,
 } from './llm-api.types';
 
+type OllamaToolCall = {
+  id?: string;
+  function?: { name?: string; arguments?: unknown };
+};
+
 type OllamaChatResponse = {
   model?: string;
-  message?: { role?: string; content?: string };
+  message?: {
+    role?: string;
+    content?: string;
+    tool_calls?: OllamaToolCall[];
+  };
   done?: boolean;
   done_reason?: string;
   prompt_eval_count?: number;
@@ -29,6 +40,7 @@ export class OllamaAdapter implements LlmProviderAdapter {
     streaming: true,
     cancellation: true,
     usageMetadata: true,
+    toolCalling: true,
     structuredOutput: {
       jsonMode: true,
       jsonSchema: true,
@@ -67,7 +79,7 @@ export class OllamaAdapter implements LlmProviderAdapter {
         'Strict semantic correctness is not guaranteed; the application validates every result.',
       ],
     },
-    roles: ['system', 'user', 'assistant'] as const,
+    roles: ['system', 'user', 'assistant', 'tool'] as const,
     parameters: ['temperature', 'topP', 'maxOutputTokens', 'stop'] as const,
   };
   private readonly logger = new Logger(OllamaAdapter.name);
@@ -80,7 +92,18 @@ export class OllamaAdapter implements LlmProviderAdapter {
   }
 
   toProviderMessages(messages: LlmMessage[]): unknown[] {
-    return messages.map(({ role, content }) => ({ role, content }));
+    return messages.map((message) => ({
+      role: message.role,
+      content: message.content,
+      ...(message.toolName ? { tool_name: message.toolName } : {}),
+      ...(message.toolCalls?.length
+        ? {
+            tool_calls: message.toolCalls.map((call) => ({
+              function: { name: call.name, arguments: call.arguments },
+            })),
+          }
+        : {}),
+    }));
   }
 
   async generate(
@@ -117,7 +140,8 @@ export class OllamaAdapter implements LlmProviderAdapter {
       );
     }
     const content = data.message?.content;
-    if (typeof content !== 'string' || !content.trim()) {
+    const toolCalls = this.normalizeToolCalls(data.message?.tool_calls);
+    if ((!content || !content.trim()) && toolCalls.length === 0) {
       throw new LlmProviderError(
         'malformed_response',
         'Provider returned an empty or invalid generation response.',
@@ -128,7 +152,8 @@ export class OllamaAdapter implements LlmProviderAdapter {
       requestId,
       provider: this.provider,
       model: data.model ?? request.model,
-      content,
+      content: typeof content === 'string' ? content : '',
+      ...(toolCalls.length ? { toolCalls } : {}),
       finishReason: data.done_reason ?? (data.done === true ? 'stop' : null),
       usage: this.normalizeUsage(data),
       latencyMs: Date.now() - started,
@@ -349,6 +374,18 @@ export class OllamaAdapter implements LlmProviderAdapter {
         messages: this.toProviderMessages(request.messages),
         stream,
         ...(request.format ? { format: request.format } : {}),
+        ...(request.tools?.length
+          ? {
+              tools: request.tools.map((tool) => ({
+                type: 'function',
+                function: {
+                  name: tool.name,
+                  description: tool.description,
+                  parameters: tool.inputSchema,
+                },
+              })),
+            }
+          : {}),
         options: {
           temperature: request.options.temperature,
           top_p: request.options.topP,
@@ -368,6 +405,37 @@ export class OllamaAdapter implements LlmProviderAdapter {
     const raw = this.config.get<string | number>('LLM_TIMEOUT_MS');
     const value = raw === undefined ? 120_000 : Number(raw);
     return Number.isFinite(value) && value > 0 ? value : 120_000;
+  }
+
+  private normalizeToolCalls(
+    calls: OllamaToolCall[] | undefined,
+  ): LlmToolCall[] {
+    if (!Array.isArray(calls)) return [];
+    return calls.map((call, index) => {
+      const name = call?.function?.name;
+      const args = call?.function?.arguments;
+      if (
+        typeof name !== 'string' ||
+        !name ||
+        typeof args !== 'object' ||
+        args === null ||
+        Array.isArray(args)
+      ) {
+        throw new LlmProviderError(
+          'malformed_response',
+          'Provider returned an invalid tool call.',
+          502,
+        );
+      }
+      return {
+        id:
+          typeof call.id === 'string' && call.id.trim()
+            ? call.id
+            : `ollama-tool-${index + 1}-${randomUUID()}`,
+        name,
+        arguments: args,
+      };
+    });
   }
 
   private healthTimeoutMs(): number {

@@ -20,6 +20,7 @@ import { Week4ExplorerService } from './week4-explorer.service';
 import { PromptEngineeringModule } from './prompts/prompt-engineering.module';
 import { LlmApiModule } from './llm-api/llm-api.module';
 import { StructuredOutputModule } from './structured-output/structured-output.module';
+import { ToolCallingModule } from './tool-calling/tool-calling.module';
 
 @Module({
   imports: [
@@ -28,6 +29,7 @@ import { StructuredOutputModule } from './structured-output/structured-output.mo
     PromptEngineeringModule,
     LlmApiModule,
     StructuredOutputModule,
+    ToolCallingModule,
   ],
   providers: [
     AiService,

@@ -30,7 +30,8 @@ describe('LLM API HTTP integration', () => {
       streaming: true,
       cancellation: true,
       usageMetadata: true,
-      roles: ['system', 'user', 'assistant'] as const,
+      toolCalling: true,
+      roles: ['system', 'user', 'assistant', 'tool'] as const,
       parameters: ['temperature', 'topP', 'maxOutputTokens', 'stop'],
       authentication: 'local-runtime' as const,
       structuredOutput: {

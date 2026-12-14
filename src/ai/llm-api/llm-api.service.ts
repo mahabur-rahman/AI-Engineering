@@ -23,12 +23,35 @@ import {
   LlmUsageRecord,
 } from './llm-api.types';
 
-const messageSchema = z
+const toolCallSchema = z
   .object({
-    role: z.enum(['system', 'user', 'assistant']),
-    content: z.string().trim().min(1).max(50_000),
+    id: z.string().trim().min(1).max(200),
+    name: z.string().trim().min(1).max(128),
+    arguments: z.record(z.string(), z.unknown()),
   })
   .strict();
+
+const messageSchema = z
+  .object({
+    role: z.enum(['system', 'user', 'assistant', 'tool']),
+    content: z.string().max(50_000),
+    toolName: z.string().trim().min(1).max(128).optional(),
+    toolCallId: z.string().trim().min(1).max(200).optional(),
+    toolCalls: z.array(toolCallSchema).max(8).optional(),
+  })
+  .strict()
+  .refine(
+    (message) =>
+      Boolean(message.content.trim()) ||
+      (message.role === 'assistant' && Boolean(message.toolCalls?.length)),
+    'Message content must be non-empty unless it contains tool calls.',
+  )
+  .refine(
+    (message) =>
+      message.role !== 'tool' ||
+      Boolean(message.toolName && message.toolCallId),
+    'Tool result messages require a tool name and tool-call ID.',
+  );
 
 const requestSchema = z
   .object({
@@ -39,8 +62,27 @@ const requestSchema = z
     topP: z.number().gt(0).lte(1).optional(),
     maxOutputTokens: z.number().int().min(1).max(32_768).optional(),
     stop: z.array(z.string().min(1).max(200)).max(4).optional(),
+    tools: z
+      .array(
+        z
+          .object({
+            name: z.string().regex(/^[a-z][a-z0-9_]{0,63}$/),
+            description: z.string().trim().min(1).max(1_000),
+            inputSchema: z.record(z.string(), z.unknown()),
+          })
+          .strict(),
+      )
+      .max(32)
+      .optional(),
   })
-  .strict();
+  .strict()
+  .refine(
+    (request) =>
+      (!request.messages.some((message) => message.role === 'tool') &&
+        !request.messages.some((message) => message.toolCalls?.length)) ||
+      Boolean(request.tools?.length),
+    'Tool messages and prior tool calls require available tool definitions.',
+  );
 
 type ParsedInput = z.infer<typeof requestSchema>;
 
@@ -87,6 +129,7 @@ export class LlmApiService {
       streaming: adapterCapabilities.streaming,
       cancellation: adapterCapabilities.cancellation,
       usageMetadata: adapterCapabilities.usageMetadata,
+      toolCalling: adapterCapabilities.toolCalling,
       roles: [...adapterCapabilities.roles],
       parameters: [...adapterCapabilities.parameters],
       authentication: 'local-runtime',
@@ -361,6 +404,10 @@ export class LlmApiService {
       this.reserveRequest(clientKey);
       slotReserved = true;
       request = await this.prepare(input, signal);
+      if (request.tools?.length)
+        throw new BadRequestException(
+          'Tool calling uses the non-streaming generation endpoint in this implementation.',
+        );
       yield {
         name: 'stream_started',
         data: { requestId, provider: 'ollama', model: request.model },
@@ -549,6 +596,10 @@ export class LlmApiService {
         });
       throw error;
     }
+    if (parsed.tools?.length && !this.ollama.capabilities.toolCalling)
+      throw new ServiceUnavailableException(
+        'The configured provider does not support tool calling.',
+      );
     const totalChars = parsed.messages.reduce(
       (sum, message) => sum + message.content.length,
       0,
@@ -583,6 +634,7 @@ export class LlmApiService {
       model,
       messages: parsed.messages,
       options,
+      ...(parsed.tools?.length ? { tools: parsed.tools } : {}),
       ...(providerFormat ? { format: providerFormat } : {}),
     };
   }

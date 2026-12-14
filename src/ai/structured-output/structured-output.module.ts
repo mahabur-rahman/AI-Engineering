@@ -13,6 +13,10 @@ import { StructuredOutputValidationService } from './structured-output-validatio
     StructuredOutputValidationService,
     StructuredOutputService,
   ],
-  exports: [StructuredOutputService, StructuredOutputValidationService],
+  exports: [
+    StructuredOutputService,
+    StructuredOutputValidationService,
+    StructuredSchemaRegistryService,
+  ],
 })
 export class StructuredOutputModule {}

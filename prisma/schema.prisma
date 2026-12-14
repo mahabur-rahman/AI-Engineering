@@ -119,3 +119,56 @@ model SearchQuery {
 
   @@index([createdAt])
 }
+
+// Week 8 tool-calling learning records. Every business query is scoped by tenantId.
+model Customer {
+  id        String   @id @default(cuid())
+  tenantId  String
+  name      String
+  email     String
+  createdAt DateTime @default(now())
+
+  invoices Invoice[]
+  tickets  SupportTicket[]
+
+  @@unique([id, tenantId])
+  @@unique([tenantId, email])
+  @@index([tenantId, name])
+}
+
+model Invoice {
+  id            String    @id @default(cuid())
+  tenantId      String
+  invoiceNumber String
+  customerId    String
+  status        String
+  total         Decimal   @db.Decimal(14, 2)
+  currency      String    @db.VarChar(3)
+  dueAt         DateTime?
+  createdAt     DateTime  @default(now())
+
+  customer Customer @relation(fields: [customerId, tenantId], references: [id, tenantId], onDelete: Restrict, onUpdate: Cascade)
+
+  @@unique([id, tenantId])
+  @@unique([tenantId, invoiceNumber])
+  @@index([tenantId, customerId])
+}
+
+model SupportTicket {
+  id              String   @id @default(cuid())
+  tenantId        String
+  customerId      String
+  createdByUserId String
+  idempotencyKey  String?
+  subject         String
+  description     String   @db.Text
+  priority        String
+  status          String   @default("open")
+  createdAt       DateTime @default(now())
+
+  customer Customer @relation(fields: [customerId, tenantId], references: [id, tenantId], onDelete: Restrict, onUpdate: Cascade)
+
+  @@unique([id, tenantId])
+  @@unique([tenantId, idempotencyKey])
+  @@index([tenantId, customerId, createdAt])
+}

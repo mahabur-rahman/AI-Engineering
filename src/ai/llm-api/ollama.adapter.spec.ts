@@ -202,6 +202,7 @@ describe('OllamaAdapter', () => {
   );
 
   it('reports Ollama JSON and JSON Schema support without claiming strict enforcement', () => {
+    expect(adapter.capabilities.toolCalling).toBe(true);
     expect(adapter.capabilities.structuredOutput).toMatchObject({
       jsonMode: true,
       jsonSchema: true,
@@ -210,6 +211,149 @@ describe('OllamaAdapter', () => {
     expect(
       adapter.capabilities.structuredOutput.limitations.length,
     ).toBeGreaterThan(0);
+  });
+
+  it('forwards registered tools and normalizes Ollama tool proposals', async () => {
+    (global.fetch as jest.Mock).mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          model: 'llama3.2:3b',
+          message: {
+            role: 'assistant',
+            content: '',
+            tool_calls: [
+              {
+                id: 'call-1',
+                function: {
+                  name: 'get_invoice',
+                  arguments: { invoiceId: 'INV-1' },
+                },
+              },
+            ],
+          },
+          done: true,
+        }),
+        { status: 200 },
+      ),
+    );
+    const toolRequest = {
+      ...request,
+      tools: [
+        {
+          name: 'get_invoice',
+          description: 'Get one tenant invoice.',
+          inputSchema: {
+            type: 'object',
+            properties: { invoiceId: { type: 'string' } },
+            required: ['invoiceId'],
+            additionalProperties: false,
+          },
+        },
+      ],
+    };
+    const result = await adapter.generate(
+      toolRequest,
+      'req-tool',
+      new AbortController().signal,
+    );
+    expect(result.toolCalls).toEqual([
+      { id: 'call-1', name: 'get_invoice', arguments: { invoiceId: 'INV-1' } },
+    ]);
+    const [, init] = (global.fetch as jest.Mock).mock.calls[0] as [
+      string,
+      RequestInit,
+    ];
+    expect(
+      JSON.parse(typeof init.body === 'string' ? init.body : ''),
+    ).toMatchObject({
+      tools: [
+        {
+          type: 'function',
+          function: {
+            name: 'get_invoice',
+            parameters: toolRequest.tools[0].inputSchema,
+          },
+        },
+      ],
+    });
+    expect(
+      adapter.toProviderMessages([
+        {
+          role: 'tool',
+          toolName: 'get_invoice',
+          toolCallId: 'call-1',
+          content: '{"ok":true}',
+        },
+      ]),
+    ).toEqual([
+      { role: 'tool', content: '{"ok":true}', tool_name: 'get_invoice' },
+    ]);
+  });
+
+  it('generates an internal correlation ID when Ollama omits a call ID and rejects malformed arguments', async () => {
+    (global.fetch as jest.Mock).mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          message: {
+            tool_calls: [
+              {
+                function: {
+                  name: 'get_invoice',
+                  arguments: { invoiceId: 'INV-1' },
+                },
+              },
+            ],
+          },
+          done: true,
+        }),
+        { status: 200 },
+      ),
+    );
+    const result = await adapter.generate(
+      {
+        ...request,
+        tools: [
+          {
+            name: 'get_invoice',
+            description: 'Get invoice.',
+            inputSchema: { type: 'object' },
+          },
+        ],
+      },
+      'req-missing-tool-id',
+      new AbortController().signal,
+    );
+    expect(result.toolCalls?.[0].id).toMatch(/^ollama-tool-1-/);
+
+    (global.fetch as jest.Mock).mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          message: {
+            tool_calls: [
+              { function: { name: 'get_invoice', arguments: 'not-an-object' } },
+            ],
+          },
+          done: true,
+        }),
+        { status: 200 },
+      ),
+    );
+    await expect(
+      adapter.generate(
+        {
+          ...request,
+          tools: [
+            {
+              name: 'get_invoice',
+              description: 'Get invoice.',
+              inputSchema: { type: 'object' },
+            },
+          ],
+        },
+        'req-malformed-tool',
+        new AbortController().signal,
+      ),
+    ).rejects.toMatchObject({ category: 'malformed_response' });
   });
 
   it('normalizes Retry-After from provider rate limits', async () => {

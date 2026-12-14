@@ -743,3 +743,17 @@ See [Week 7 Structured Outputs guide](week7_structured_outputs.md) and [OpenAPI 
 Security audit note (2026-12-13): Zod was updated to 4.6.7 to resolve its advisory. `npm audit --omit=dev` still reports 10 existing production dependency advisories (8 high, 1 critical, 1 moderate); Prisma fix requires a major upgrade, and the non-force audit fix command could not resolve an unavailable `multer@2.5.0` package. No force or major upgrade was applied. See the Week 7 guide for details.
 
 Provider compatibility note (2026-12-14): learner testing found Ollama requires JSON Schema `pattern` values to be anchored with `^` and `$`. The unanchored plain-text pattern was removed from bounded text schemas; the regression test and build passed, and learner `json_schema` generation then returned HTTP 201 with `providerSchemaConstrained:true`. See the Week 7 guide for the full terminal verification record.
+
+## Week 8 — Function and Tool Calling
+
+| Area | Implementation / learning coverage | Status |
+| --- | --- | --- |
+| Provider integration | Extended Week 6 Ollama adapter and LLM API with normalized tool proposals, tool definitions, and tool-result messages | Implemented; direct local Ollama proposal smoke-tested; full HTTP/database flow awaits learner migration and terminal checks |
+| Tool registry and validation | Three allowlisted tools with Zod argument schemas, Week 7 safe-value checks, and Ajv schema validation | Implemented; automated tests passed |
+| Authorization and data isolation | Fail-closed server-side client identity mapping, per-tool permissions, trusted tenant scoping, and composite customer/tenant foreign keys | Implemented and covered by tests; local identity mapping must be configured for manual API checks |
+| Tool execution | Customer search, invoice retrieval, and explicitly confirmed/idempotent ticket creation; bounded timeout, normalized errors, safe result values | Implemented; automated tests passed; live DB behavior awaits additive migration and manual checks |
+| Orchestration | Bounded proposal/validate/authorize/execute/result loop, call-ID checks, and bounded parallel execution only for explicitly safe independent reads | Implemented and covered by tests |
+| Database | Additive Customer, Invoice, and SupportTicket models with tenant-scoped indexes/constraints and migration | Schema validated and Prisma Client generated; migration intentionally not deployed and no records seeded |
+| Dependencies | Reused NestJS, Prisma, Zod, Ajv, and Jest | No new packages required |
+
+See the [Week 8 Function / Tool Calling guide](week8_tool_calling.md) for the repository audit, security boundaries, test results, migration/setup steps, and exact learner-run terminal commands. Week 8 code checks and the direct Ollama proposal smoke test are verified; the day is not marked fully manually verified until the learner runs the database-backed API checks.

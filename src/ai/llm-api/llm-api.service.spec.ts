@@ -57,7 +57,8 @@ describe('LlmApiService', () => {
         streaming: true,
         cancellation: true,
         usageMetadata: true,
-        roles: ['system', 'user', 'assistant'],
+        toolCalling: true,
+        roles: ['system', 'user', 'assistant', 'tool'],
         parameters: ['temperature', 'topP', 'maxOutputTokens', 'stop'],
         authentication: 'local-runtime',
         structuredOutput: {
@@ -126,6 +127,61 @@ describe('LlmApiService', () => {
       totalTokens: 5,
       retries: 0,
     });
+  });
+
+  it('forwards provider-neutral tool definitions and tool-result messages', async () => {
+    const tools = [
+      {
+        name: 'get_invoice',
+        description: 'Retrieve a tenant-scoped invoice.',
+        inputSchema: {
+          type: 'object',
+          properties: { invoiceId: { type: 'string' } },
+          required: ['invoiceId'],
+          additionalProperties: false,
+        },
+      },
+    ];
+    await service.generate(
+      {
+        messages: [
+          {
+            role: 'assistant',
+            content: '',
+            toolCalls: [
+              {
+                id: 'call-1',
+                name: 'get_invoice',
+                arguments: { invoiceId: 'INV-1' },
+              },
+            ],
+          },
+          {
+            role: 'tool',
+            content: '{"status":"paid"}',
+            toolName: 'get_invoice',
+            toolCallId: 'call-1',
+          },
+        ],
+        tools,
+      },
+      'client-a',
+      new AbortController().signal,
+    );
+    // Jest's mock matcher intentionally inspects the mocked adapter method.
+    // eslint-disable-next-line @typescript-eslint/unbound-method
+    expect(adapter.generate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tools,
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+        messages: expect.arrayContaining([
+          expect.objectContaining({ role: 'tool' }),
+        ]),
+      }),
+      expect.any(String),
+      expect.any(AbortSignal),
+    );
+    expect(service.capabilities().toolCalling).toBe(true);
   });
 
   it('rejects missing messages, unsupported fields, invalid roles, and oversized input', async () => {
