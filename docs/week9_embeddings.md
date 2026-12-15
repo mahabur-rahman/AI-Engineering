@@ -249,7 +249,7 @@ npx prisma validate
 npx prisma generate
 ```
 
-Apply the additive migration to the configured database (the developer should do this deliberately; the implementation did not migrate the learner's database):
+Apply the additive migration to the configured database before using document storage/search:
 
 ```bash
 set -a
@@ -268,4 +268,26 @@ Do not run `prisma migrate reset`.
 - `tenantId` is passed by the caller to match existing learning endpoints. Tenant filtering is implemented, but production authentication must bind tenant identity server-side.
 - Similarity scores describe a model/metric/query's geometry; they are not calibrated confidence and have no universal good/bad threshold.
 - The `compare` route is a small exploratory sample, not an accuracy benchmark. A labeled retrieval evaluation set is required to compare task quality.
-- Manual HTTP/database commands remain unverified until the learner runs them and shares the outputs.
+- The optional second-model comparison has not been manually run because only `nomic-embed-text` is installed.
+
+## Learner terminal verification (2026-12-15)
+
+The learner applied migration `20261215120000_week9_versioned_embeddings` with `prisma migrate deploy`; it completed successfully. They then ran these checks against the running NestJS service:
+
+| Check | Observed result |
+| --- | --- |
+| `GET /ai/embeddings/models` | HTTP 200. `nomic-embed-text:latest` reports `supportsEmbeddings:true`; `llama3.2:3b` reports `false`. |
+| Generate one vector | HTTP 201, provider `ollama`, model `nomic-embed-text`, measured 768 dimensions. |
+| Batch generation | 3 inputs returned 3 vectors, each 768 dimensions. |
+| Metric calculation | `[1,0]` vs `[0,1]`: dot 0, cosine 0, Euclidean distance `1.4142135623730951`. |
+| Ingest and re-embed fixture | Ingest created one chunk; versioned endpoint returned `storedCount:1` and the 768D model digest profile. |
+| Semantic search | Returned the tenant's refund-policy chunk, similarity about `0.7755`, compatibility `matching_profile`. |
+| Cross-tenant search | Other tenant returned no results (`noRelevantContext:true`). |
+| Empty and oversized text | Empty text and 12,001-character text both returned HTTP 400. |
+| Dimension mismatch | Unequal vector lengths returned HTTP 400 with the expected dimension-mismatch message. |
+| Unavailable model | Returned HTTP 404; no download was attempted. |
+| Chat-only model as embedder | `llama3.2:3b` returned HTTP 400 because it does not declare embedding capability. |
+| Oversized batch | 17 texts returned HTTP 400; configured maximum is 16. |
+| Cross-tenant document re-embedding | Other tenant received HTTP 404 for the document. |
+
+These results verify the default local embedding flow and tenant boundaries. The learner has not installed a second embedding model, so cross-model latency/score comparison and a stored-profile mismatch using a second model have not been manually run. Automated tests cover the query profile filters. Do not count the optional second-model comparison as manually verified.
