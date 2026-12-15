@@ -757,3 +757,16 @@ Provider compatibility note (2026-12-14): learner testing found Ollama requires 
 | Dependencies | Reused NestJS, Prisma, Zod, Ajv, and Jest | No new packages required |
 
 See the [Week 8 Function / Tool Calling guide](week8_tool_calling.md) for the repository audit, security boundaries, test results, migration/setup steps, and exact learner-run terminal commands. Week 8 code checks and the direct Ollama proposal smoke test are verified; the day is not marked fully manually verified until the learner runs the database-backed API checks.
+
+## Week 9 — Embeddings
+
+| Area | Implementation / learning coverage | Status |
+| --- | --- | --- |
+| Provider integration | Extended the existing Ollama `EmbeddingService` to current `/api/embed`, native bounded batches, capability checks, measured dimensions/model digest, timeout/cancellation, and response validation | Implemented; local `nomic-embed-text` provider smoke-tested with three 768D vectors |
+| Metrics | Finite vector validation, cosine similarity, dot product, Euclidean distance, zero-vector behavior | Implemented and unit-tested |
+| Document/query pipeline | Reuses existing document chunks; supports transactional versioned re-embedding and query embedding without storing queries | Implemented; manual endpoint verification pending |
+| Versioned vector storage | Additive `DocumentEmbedding` pgvector table with tenant-scoped chunk relation and model/version/dimension metadata; retains existing 768D retrieval storage | Schema/migration validated; learner must apply migration before API storage/search |
+| Semantic search and model comparison | Exact compatible-profile + tenant filtering with cosine ranking; compares latency/validity/within-model similarities without cross-model score claims | Implemented and unit-tested; second model is optional and not downloaded |
+| Dependencies and checks | Reused NestJS, Ollama HTTP, Prisma, pgvector, Zod, and Jest | No new packages required; 50 suites / 358 tests, type-check, production build, scoped ESLint, Prisma validate/generate, and diff check passed |
+
+See the [Week 9 Embeddings guide](week9_embeddings.md) for the repository audit, architecture, API examples, migration command, test instructions, local provider evidence, limitations, and manual terminal verification. Learner-run database/API checks remain pending; the week is not marked fully manually verified.

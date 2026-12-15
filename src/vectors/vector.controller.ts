@@ -72,10 +72,35 @@ export class VectorController {
 
     try {
       const chunksWithEmbeddings: EmbeddedChunk[] = [];
+      let embeddingProfile:
+        | {
+            provider: 'ollama';
+            model: string;
+            version: string;
+            dimensions: number;
+          }
+        | undefined;
       for (const chunk of chunks) {
         const result = await this.embedding.generateEmbedding({
           text: chunk.content,
         });
+        const profile = {
+          provider: result.provider,
+          model: result.model,
+          version: result.version,
+          dimensions: result.dimensions,
+        };
+        if (
+          embeddingProfile &&
+          (embeddingProfile.model !== profile.model ||
+            embeddingProfile.version !== profile.version ||
+            embeddingProfile.dimensions !== profile.dimensions)
+        ) {
+          throw new BadRequestException(
+            'Embedding model profile changed during document ingestion; no document was stored.',
+          );
+        }
+        embeddingProfile ??= profile;
         chunksWithEmbeddings.push({
           content: chunk.content,
           embedding: result.embedding,
@@ -86,6 +111,7 @@ export class VectorController {
             endChar: chunk.endChar,
             source: request.source ?? null,
             embeddingModel: result.model,
+            embeddingProfile: profile,
           },
         });
       }
@@ -95,6 +121,7 @@ export class VectorController {
         content: parentContent,
         tenantId: request.tenantId,
         source: request.source,
+        embeddingProfile,
         chunks: chunksWithEmbeddings,
       });
 
@@ -188,7 +215,7 @@ export class VectorController {
   async getAvailableModels() {
     return {
       availableEmbeddingModels: await this.embedding.getAvailableModels(),
-      currentModel: 'nomic-embed-text',
+      currentModel: this.embedding.getModelName(),
     };
   }
 

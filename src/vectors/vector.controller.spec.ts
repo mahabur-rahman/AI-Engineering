@@ -127,7 +127,10 @@ describe('VectorController parent and child ingestion', () => {
     const embedding = {
       generateEmbedding: jest.fn().mockResolvedValue({
         embedding: Array.from({ length: 768 }, () => 0.1),
+        provider: 'ollama',
         model: 'nomic-embed-text',
+        version: 'sha256:test-digest',
+        dimensions: 768,
       }),
     };
     const controller = new VectorController(

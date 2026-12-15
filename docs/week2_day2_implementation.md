@@ -63,10 +63,12 @@ Chunks: [chunk1, chunk2, chunk3, ...]
 ```
 Text: "I need help with my invoice"
     ↓
-Call Ollama /api/embeddings endpoint
+Call the current Ollama /api/embed endpoint (updated in Week 9)
     ↓
 Vector: [0.12, -0.34, 0.76, ..., 0.04]  (1536 dimensions)
 ```
+
+> Historical note: the dimensions and vector above are illustrative, not the current model's measured values. Week 9 replaced the deprecated `/api/embeddings` request with `/api/embed`, reads dimensions from real provider responses, and stores model-versioned vectors separately. See [Week 9 Embeddings](week9_embeddings.md).
 
 **Important:**
 - Must use same model for ingestion and querying

@@ -45,12 +45,36 @@ model DocumentChunk {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  document Document @relation(fields: [sourceDocumentId, tenantId], references: [id, tenantId], onDelete: Cascade, onUpdate: Cascade)
+  document         Document            @relation(fields: [sourceDocumentId, tenantId], references: [id, tenantId], onDelete: Cascade, onUpdate: Cascade)
+  embeddingRecords DocumentEmbedding[]
 
+  @@unique([id, tenantId])
   // Index on sourceDocumentId for fast filtering
   @@index([sourceDocumentId])
   @@index([tenantId])
   @@index([tenantId, sourceDocumentId, chunkIndex])
+}
+
+// Versioned Week 9 vectors. The unconstrained pgvector column allows different
+// models to coexist; searches always filter by provider, model, version, and size.
+model DocumentEmbedding {
+  id         String                @id @default(cuid())
+  chunkId    String
+  tenantId   String
+  provider   String
+  model      String
+  version    String
+  dimensions Int
+  embedding  Unsupported("vector")
+  metadata   Json?
+  createdAt  DateTime              @default(now())
+  updatedAt  DateTime              @updatedAt
+
+  chunk DocumentChunk @relation(fields: [chunkId, tenantId], references: [id, tenantId], onDelete: Cascade, onUpdate: Cascade)
+
+  @@unique([chunkId, tenantId, provider, model, version])
+  @@index([tenantId, provider, model, version, dimensions])
+  @@index([chunkId, tenantId])
 }
 
 // ===================================================

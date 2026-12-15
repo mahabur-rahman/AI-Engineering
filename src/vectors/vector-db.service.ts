@@ -7,7 +7,8 @@ import { Injectable, BadRequestException, Logger } from '@nestjs/common';
 import { PrismaClient } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
-import { EmbeddingService } from './embedding.service';
+import { EmbeddingService, type EmbeddingProfile } from './embedding.service';
+import { validateVector } from './vector-metrics';
 
 // =====================================================
 // TYPES
@@ -28,6 +29,7 @@ export interface StoreDocumentRequest {
   content: string;
   tenantId: string;
   source?: string;
+  embeddingProfile?: EmbeddingProfile;
   chunks: Array<{
     content: string;
     embedding: number[];
@@ -35,6 +37,32 @@ export interface StoreDocumentRequest {
     chunkIndex?: number;
     metadata?: Record<string, unknown>;
   }>;
+}
+
+export interface EmbeddingChunkRecord {
+  id: string;
+  content: string;
+  chunkIndex: number | null;
+  pageNumber: number | null;
+}
+
+export interface VersionedEmbeddingInput {
+  chunkId: string;
+  embedding: number[];
+  metadata?: Record<string, unknown>;
+}
+
+export interface VersionedSearchResult {
+  chunkId: string;
+  documentId: string;
+  tenantId: string;
+  content: string;
+  similarity: number;
+  model: string;
+  version: string;
+  dimensions: number;
+  chunkIndex?: number;
+  pageNumber?: number;
 }
 
 export interface SemanticSearchDiagnostics {
@@ -193,6 +221,15 @@ export class VectorDbService {
       throw new BadRequestException('Document must have at least one chunk');
     }
 
+    if (
+      request.embeddingProfile &&
+      request.embeddingProfile.dimensions !== 768
+    ) {
+      throw new BadRequestException(
+        'The existing DocumentChunk vector column requires 768 dimensions; use versioned document re-embedding for other models.',
+      );
+    }
+
     for (const [index, chunk] of chunks.entries()) {
       if (!chunk.content?.trim()) {
         throw new BadRequestException(`Chunk ${index} content cannot be empty`);
@@ -226,15 +263,36 @@ export class VectorDbService {
         for (let index = 0; index < chunks.length; index++) {
           const chunk = chunks[index];
           if (!chunk) continue;
+          const chunkId = randomUUID();
+          const metadata = {
+            ...(chunk.metadata ?? {}),
+            ...(request.embeddingProfile
+              ? { embeddingProfile: request.embeddingProfile }
+              : {}),
+          };
           await tx.$executeRaw`
             INSERT INTO "DocumentChunk" (
               id, content, embedding, "sourceDocumentId", "tenantId", "pageNumber", "chunkIndex", metadata, "createdAt", "updatedAt"
             ) VALUES (
-              gen_random_uuid(), ${chunk.content}, ${JSON.stringify(chunk.embedding)}::vector,
+              ${chunkId}, ${chunk.content}, ${JSON.stringify(chunk.embedding)}::vector,
               ${documentId}, ${tenantId}, ${chunk.pageNumber ?? null}, ${index},
-              ${chunk.metadata ? JSON.stringify(chunk.metadata) : null}::jsonb, NOW(), NOW()
+              ${Object.keys(metadata).length ? JSON.stringify(metadata) : null}::jsonb, NOW(), NOW()
             )
           `;
+          if (request.embeddingProfile) {
+            await tx.$executeRaw`
+              INSERT INTO "DocumentEmbedding" (
+                id, "chunkId", "tenantId", provider, model, version, dimensions,
+                embedding, metadata, "createdAt", "updatedAt"
+              ) VALUES (
+                ${randomUUID()}, ${chunkId}, ${tenantId},
+                ${request.embeddingProfile.provider}, ${request.embeddingProfile.model},
+                ${request.embeddingProfile.version}, ${request.embeddingProfile.dimensions},
+                ${JSON.stringify(chunk.embedding)}::vector,
+                ${JSON.stringify({ source: 'document-ingest' })}::jsonb, NOW(), NOW()
+              )
+            `;
+          }
         }
       });
       return documentId;
@@ -243,6 +301,179 @@ export class VectorDbService {
         `Failed to store document: ${error instanceof Error ? error.message : String(error)}`,
       );
     }
+  }
+
+  async getDocumentChunksForEmbedding(
+    documentId: string,
+    tenantId: string,
+    maxChunks = 256,
+  ): Promise<EmbeddingChunkRecord[]> {
+    if (!documentId?.trim() || !tenantId?.trim()) {
+      throw new BadRequestException('Document ID and tenant ID are required.');
+    }
+    const rows = await this.prisma.$queryRaw<EmbeddingChunkRecord[]>`
+      SELECT c.id, c.content, c."chunkIndex", c."pageNumber"
+      FROM "DocumentChunk" c
+      JOIN "Document" d ON d.id = c."sourceDocumentId" AND d."tenantId" = c."tenantId"
+      WHERE d.id = ${documentId} AND d."tenantId" = ${tenantId} AND d."isActive" = true
+      ORDER BY c."chunkIndex" NULLS LAST, c.id
+      LIMIT ${maxChunks + 1}
+    `;
+    if (rows.length > maxChunks) {
+      throw new BadRequestException(
+        `Document exceeds the ${maxChunks}-chunk embedding limit.`,
+      );
+    }
+    return rows;
+  }
+
+  async storeVersionedEmbeddings(
+    tenantId: string,
+    profile: EmbeddingProfile,
+    entries: VersionedEmbeddingInput[],
+  ): Promise<number> {
+    if (!tenantId?.trim())
+      throw new BadRequestException('Tenant ID is required.');
+    if (!entries.length)
+      throw new BadRequestException(
+        'At least one chunk embedding is required.',
+      );
+    for (const [index, entry] of entries.entries()) {
+      if (!entry.chunkId?.trim())
+        throw new BadRequestException(`entries[${index}].chunkId is required.`);
+      validateVector(
+        entry.embedding,
+        `entries[${index}].embedding`,
+        profile.dimensions,
+      );
+    }
+    if (
+      new Set(entries.map((entry) => entry.chunkId)).size !== entries.length
+    ) {
+      throw new BadRequestException(
+        'A chunk may appear only once per embedding batch.',
+      );
+    }
+    await this.prisma.$transaction(async (tx) => {
+      for (const entry of entries) {
+        await tx.$executeRaw`
+          INSERT INTO "DocumentEmbedding" (
+            id, "chunkId", "tenantId", provider, model, version, dimensions,
+            embedding, metadata, "createdAt", "updatedAt"
+          ) VALUES (
+            ${randomUUID()}, ${entry.chunkId}, ${tenantId}, ${profile.provider},
+            ${profile.model}, ${profile.version}, ${profile.dimensions},
+            ${JSON.stringify(entry.embedding)}::vector,
+            ${entry.metadata ? JSON.stringify(entry.metadata) : null}::jsonb,
+            NOW(), NOW()
+          )
+          ON CONFLICT ("chunkId", "tenantId", provider, model, version)
+          DO UPDATE SET embedding = EXCLUDED.embedding,
+            dimensions = EXCLUDED.dimensions,
+            metadata = EXCLUDED.metadata,
+            "updatedAt" = NOW()
+        `;
+      }
+    });
+    return entries.length;
+  }
+
+  async searchVersionedEmbeddings(
+    queryVector: number[],
+    tenantId: string,
+    profile: EmbeddingProfile,
+    limit: number,
+    minSimilarity?: number,
+  ): Promise<VersionedSearchResult[]> {
+    validateVector(queryVector, 'queryEmbedding', profile.dimensions);
+    if (!tenantId?.trim())
+      throw new BadRequestException('Tenant ID is required.');
+    if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
+      throw new BadRequestException(
+        'limit must be an integer between 1 and 100.',
+      );
+    }
+    if (
+      minSimilarity !== undefined &&
+      (!Number.isFinite(minSimilarity) ||
+        minSimilarity < -1 ||
+        minSimilarity > 1)
+    ) {
+      throw new BadRequestException('minSimilarity must be between -1 and 1.');
+    }
+    const started = performance.now();
+    const rows = await this.prisma.$queryRaw<
+      Array<{
+        chunkId: string;
+        documentId: string;
+        tenantId: string;
+        content: string;
+        similarity: number;
+        model: string;
+        version: string;
+        dimensions: number;
+        chunkIndex: number | null;
+        pageNumber: number | null;
+      }>
+    >`
+      SELECT e."chunkId", c."sourceDocumentId" AS "documentId", e."tenantId",
+        c.content, (1 - (e.embedding <=> ${JSON.stringify(queryVector)}::vector)) AS similarity,
+        e.model, e.version, e.dimensions, c."chunkIndex", c."pageNumber"
+      FROM "DocumentEmbedding" e
+      JOIN "DocumentChunk" c ON c.id = e."chunkId" AND c."tenantId" = e."tenantId"
+      JOIN "Document" d ON d.id = c."sourceDocumentId" AND d."tenantId" = c."tenantId"
+      WHERE e."tenantId" = ${tenantId}
+        AND e.provider = ${profile.provider}
+        AND e.model = ${profile.model}
+        AND e.version = ${profile.version}
+        AND e.dimensions = ${profile.dimensions}
+        AND d."isActive" = true
+        AND (${minSimilarity ?? null}::double precision IS NULL OR
+          (1 - (e.embedding <=> ${JSON.stringify(queryVector)}::vector)) >= ${minSimilarity ?? null})
+      ORDER BY e.embedding <=> ${JSON.stringify(queryVector)}::vector ASC
+      LIMIT ${limit}
+    `;
+    this.logger.log(
+      `versioned vector search tenantId=${tenantId} model=${profile.model} dimensions=${profile.dimensions} limit=${limit} returned=${rows.length} latencyMs=${Math.round(performance.now() - started)}`,
+    );
+    return rows.map((row) => ({
+      ...row,
+      similarity: Number(row.similarity),
+      dimensions: Number(row.dimensions),
+      chunkIndex: row.chunkIndex ?? undefined,
+      pageNumber: row.pageNumber ?? undefined,
+    }));
+  }
+
+  async getTenantEmbeddingProfiles(tenantId: string): Promise<
+    Array<{
+      provider: string;
+      model: string;
+      version: string;
+      dimensions: number;
+      count: number;
+    }>
+  > {
+    const rows = await this.prisma.$queryRaw<
+      Array<{
+        provider: string;
+        model: string;
+        version: string;
+        dimensions: number;
+        count: bigint;
+      }>
+    >`
+      SELECT provider, model, version, dimensions, COUNT(*) AS count
+      FROM "DocumentEmbedding"
+      WHERE "tenantId" = ${tenantId}
+      GROUP BY provider, model, version, dimensions
+      ORDER BY model, version
+    `;
+    return rows.map((row) => ({
+      ...row,
+      dimensions: Number(row.dimensions),
+      count: Number(row.count),
+    }));
   }
 
   async getParentContexts(

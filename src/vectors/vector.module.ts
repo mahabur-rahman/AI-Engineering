@@ -8,11 +8,12 @@ import { ConfigModule } from '@nestjs/config';
 import { VectorController } from './vector.controller';
 import { VectorDbService } from './vector-db.service';
 import { EmbeddingService } from './embedding.service';
+import { EmbeddingController } from './embedding.controller';
 
 // =====================================================
 // VECTOR MODULE
 // =====================================================
-// 
+//
 // This module provides:
 // 1. EmbeddingService - connects to Ollama for embeddings
 // 2. VectorDbService - stores/retrieves from PostgreSQL
@@ -28,7 +29,7 @@ import { EmbeddingService } from './embedding.service';
 
 @Module({
   imports: [ConfigModule], // Needed for environment variables
-  controllers: [VectorController],
+  controllers: [VectorController, EmbeddingController],
   providers: [EmbeddingService, VectorDbService],
   exports: [EmbeddingService, VectorDbService], // Export for other modules to use
 })
