@@ -75,6 +75,11 @@ const build = (
   const multiQuery = { generateQueries };
   const hyde = { createRetrievalEmbedding };
   const config = { get: jest.fn(() => undefined) };
+  const queryRewrite = {
+    rewrite: jest.fn((query: string) =>
+      Promise.resolve({ query, rewritten: false, usedFallback: false }),
+    ),
+  };
   const parentContext = { expand: jest.fn() };
   const orchestrator = new RetrievalOrchestrator(
     {} as never,
@@ -84,6 +89,7 @@ const build = (
     reranker,
     parentContext as unknown as ParentContextService,
     config as unknown as ConfigService,
+    queryRewrite as never,
   );
   const service = new RagService(
     aiService as unknown as AiService,
@@ -98,6 +104,7 @@ const build = (
     multiQuery,
     hyde,
     config,
+    queryRewrite,
     parentContext,
   };
 };
@@ -257,6 +264,43 @@ describe('RagService', () => {
     );
     expect(prompt).toContain('I do not know based on the provided context.');
     expect(prompt).toContain('<user_question>\nHow do I request a refund?');
+  });
+
+  it('optionally compresses context by keeping verbatim relevant sentences with citations', async () => {
+    const generate = jest
+      .fn<
+        ReturnType<AiService['generate']>,
+        Parameters<AiService['generate']>
+      >()
+      .mockResolvedValue('Five business days.');
+    const { service } = build(
+      jest.fn().mockResolvedValue([
+        hit({
+          content:
+            'Office parking is available. Refund requests take five business days.',
+          source: 'refund-policy.txt',
+        }),
+      ]),
+      generate,
+      jest.fn().mockResolvedValue(new Map()),
+      jest.fn((question: string) =>
+        Promise.resolve({ queries: [question], usedFallback: false }),
+      ),
+    );
+    const response = await service.ask({
+      question: 'How long does a refund review take?',
+      tenantId: 'tenant-a',
+      topK: 1,
+      candidateTopK: 1,
+      useMultiQuery: false,
+      useReranker: false,
+      useContextCompression: true,
+    });
+    const prompt = generate.mock.calls[0]?.[0] ?? '';
+    expect(prompt).toContain('Refund requests take five business days.');
+    expect(prompt).not.toContain('Office parking is available.');
+    expect(response.sources[0]).toMatchObject({ source: 'refund-policy.txt' });
+    expect(response.retrieval?.contextCompressionEnabled).toBe(true);
   });
 
   it('rejects invalid request limits before retrieval', async () => {

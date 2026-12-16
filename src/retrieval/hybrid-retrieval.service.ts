@@ -12,6 +12,7 @@ import {
   type HybridOptions,
   type HybridResult,
   type KeywordResult,
+  validateRetrievalFilters,
 } from './retrieval.types';
 
 export interface HybridSearchDiagnostics {
@@ -43,7 +44,11 @@ export class HybridRetrievalService {
     const defined = Object.fromEntries(
       Object.entries(overrides).filter(([, value]) => value !== undefined),
     ) as Partial<HybridOptions>;
-    const options = { ...DEFAULT_HYBRID_OPTIONS, ...defined };
+    const options = {
+      ...DEFAULT_HYBRID_OPTIONS,
+      ...defined,
+      filters: validateRetrievalFilters(defined.filters),
+    };
 
     for (const key of ['vectorTopK', 'keywordTopK', 'finalTopK'] as const) {
       if (

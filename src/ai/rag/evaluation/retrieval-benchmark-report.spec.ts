@@ -22,7 +22,7 @@ describe('retrieval benchmark report', () => {
     stageStatus: { vectorRetrieval: 'success', hyde: 'skipped' },
   };
 
-  it('runs the same labelled case set through the seven implemented strategies', () => {
+  it('runs the same labelled case set through the eight implemented strategies', () => {
     expect(
       retrievalBenchmarkStrategies.map((strategy) => strategy.name),
     ).toEqual([
@@ -30,6 +30,7 @@ describe('retrieval benchmark report', () => {
       'hybrid',
       'hybrid-reranker',
       'multi-query-hybrid',
+      'rewrite-multi-query-hybrid',
       'hyde-hybrid',
       'parent-child',
       'combined',

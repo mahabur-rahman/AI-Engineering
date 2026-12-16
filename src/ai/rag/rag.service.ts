@@ -6,8 +6,12 @@ import {
 } from '@nestjs/common';
 import { performance } from 'node:perf_hooks';
 import { AiService } from '../ai.service';
-import { buildRetrievedContext } from './context-builder';
+import {
+  buildCompressedContext,
+  buildRetrievedContext,
+} from './context-builder';
 import type { HybridResult } from '../../retrieval/retrieval.types';
+import type { RetrievalFilters } from '../../retrieval/retrieval.types';
 import type { ParentExpandedContext } from './parent-context.service';
 import {
   RetrievalOrchestrator,
@@ -38,12 +42,19 @@ export interface AskRequest {
   retrievalStrategy?: 'vector' | 'hybrid';
   /** Override MULTI_QUERY_ENABLED. Defaults to enabled for compatibility. */
   useMultiQuery?: boolean;
+  useQueryRewrite?: boolean;
+  useContextCompression?: boolean;
   /** Override HYDE_ENABLED for this request. */
   useHyde?: boolean;
   /** Override RERANKER_ENABLED. Defaults to enabled for compatibility. */
   useReranker?: boolean;
   keywordMinScore?: number;
   sourceDocumentId?: string;
+  filters?: RetrievalFilters;
+  documentType?: 'txt' | 'markdown' | 'html' | 'pdf' | 'docx';
+  source?: string;
+  createdAfter?: string;
+  createdBefore?: string;
   /** Expand retrieved child chunks to bounded parent text. */
   expandParentContext?: boolean;
   /** Maximum distinct parent documents expanded after child reranking (1-20). */
@@ -59,6 +70,9 @@ export interface AskResponse {
     strategiesUsed?: string[];
     multiQueryEnabled?: boolean;
     queryGenerationFallback?: boolean;
+    queryRewriteEnabled?: boolean;
+    queryRewriteApplied?: boolean;
+    queryRewriteFallback?: boolean;
     successfulQueryCount?: number;
     hydeEnabled: boolean;
     hydeFallback?: boolean;
@@ -66,6 +80,9 @@ export interface AskResponse {
     parentContextEnabled: boolean;
     expandedParentCount?: number;
     parentExpansionFallbackCount?: number;
+    contextCompressionEnabled: boolean;
+    contextChars?: number;
+    uncompressedContextChars?: number;
     rerankerEnabled?: boolean;
     rerankerFallback?: boolean;
     stageStatus?: Record<string, RetrievalStageStatus>;
@@ -112,6 +129,9 @@ export class RagService {
     const question = request.question?.trim();
     const tenantId = request.tenantId?.trim();
     if (!question) throw new BadRequestException('question is required');
+    if (question.length > 2000) {
+      throw new BadRequestException('question must be at most 2000 characters');
+    }
     if (!tenantId) throw new BadRequestException('tenantId is required');
 
     const topK = request.topK ?? 5;
@@ -216,8 +236,15 @@ export class RagService {
       keywordMinScore: request.keywordMinScore,
       rrfK: request.rrfK,
       sourceDocumentId: request.sourceDocumentId,
+      filters: request.filters,
+      documentType: request.documentType,
+      source: request.source,
+      createdAfter: request.createdAfter,
+      createdBefore: request.createdBefore,
       retrievalStrategy: request.retrievalStrategy,
       useMultiQuery: request.useMultiQuery,
+      useQueryRewrite: request.useQueryRewrite,
+      useContextCompression: request.useContextCompression,
       useHyde: request.useHyde,
       useReranker: request.useReranker,
       expandParentContext: request.expandParentContext,
@@ -225,7 +252,13 @@ export class RagService {
     };
     const execution = await this.orchestrator.execute(executionRequest);
     const contextStartedAt = performance.now();
-    const context = buildRetrievedContext(execution.results, maxContextChars);
+    const uncompressedContext = buildRetrievedContext(
+      execution.results,
+      maxContextChars,
+    );
+    const context = execution.metadata.contextCompressionEnabled
+      ? buildCompressedContext(question, execution.results, maxContextChars)
+      : uncompressedContext;
     const contextAssemblyMs = performance.now() - contextStartedAt;
     const timingsMs: RetrievalStageTimingsMs & {
       contextAssembly: number;
@@ -237,6 +270,8 @@ export class RagService {
     };
     const retrieval = {
       ...execution.metadata,
+      contextChars: context.context.length,
+      uncompressedContextChars: uncompressedContext.context.length,
       stageStatus: {
         ...execution.metadata.stageStatus,
         contextAssembly: 'success' as const,

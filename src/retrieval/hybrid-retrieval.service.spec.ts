@@ -122,6 +122,33 @@ describe('HybridRetrievalService', () => {
     });
   });
 
+  it('validates metadata/date filters and forwards them to both hybrid branches', async () => {
+    const vector = jest.fn().mockResolvedValue([]);
+    const keyword = jest.fn().mockResolvedValue([]);
+    const filters = {
+      documentType: 'pdf' as const,
+      source: 'policy.pdf',
+      createdAfter: '2026-01-01T00:00:00.000Z',
+      createdBefore: '2026-12-31T00:00:00.000Z',
+    };
+    await build(vector, keyword).search('q', 't', { filters });
+    expect(vector).toHaveBeenCalledWith('q', 't', 10, 0.5, filters);
+    expect(keyword).toHaveBeenCalledWith('q', 't', 10, 0, filters);
+    await expect(
+      build(jest.fn(), jest.fn()).search('q', 't', {
+        filters: { documentType: 'exe' as never },
+      }),
+    ).rejects.toThrow('documentType is not supported');
+    await expect(
+      build(jest.fn(), jest.fn()).search('q', 't', {
+        filters: {
+          createdAfter: '2026-12-31T00:00:00Z',
+          createdBefore: '2026-01-01T00:00:00Z',
+        },
+      }),
+    ).rejects.toThrow('createdAfter must be before');
+  });
+
   it('uses the supplied hypothetical vector while keeping the original wording for keyword search', async () => {
     const vectorSearch = jest.fn().mockResolvedValue([v('hyde')]);
     const keywordSearch = jest.fn().mockResolvedValue([k('lexical')]);

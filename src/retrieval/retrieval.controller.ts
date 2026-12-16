@@ -1,6 +1,10 @@
 import { BadRequestException, Body, Controller, Post } from '@nestjs/common';
 import { HybridRetrievalService } from './hybrid-retrieval.service';
-import type { HybridOptions, HybridResult } from './retrieval.types';
+import type {
+  HybridOptions,
+  HybridResult,
+  RetrievalFilters,
+} from './retrieval.types';
 
 export class HybridSearchRequest {
   query!: string;
@@ -12,6 +16,7 @@ export class HybridSearchRequest {
   keywordMinScore?: number;
   rrfK?: number;
   sourceDocumentId?: string;
+  filters?: RetrievalFilters;
 }
 
 @Controller('retrieval')
@@ -40,13 +45,20 @@ export class RetrievalController {
       similarityThreshold: request.similarityThreshold,
       keywordMinScore: request.keywordMinScore,
       rrfK: request.rrfK,
-      filters: request.sourceDocumentId
-        ? { sourceDocumentId: request.sourceDocumentId }
-        : undefined,
+      filters: {
+        ...(request.filters ?? {}),
+        ...(request.sourceDocumentId
+          ? { sourceDocumentId: request.sourceDocumentId }
+          : {}),
+      },
     };
 
     const options = this.hybrid.resolveOptions(overrides);
-    const results = await this.hybrid.search(request.query, request.tenantId, overrides);
+    const results = await this.hybrid.search(
+      request.query,
+      request.tenantId,
+      overrides,
+    );
 
     return {
       query: request.query,

@@ -23,6 +23,7 @@ import { StructuredOutputModule } from './structured-output/structured-output.mo
 import { ToolCallingModule } from './tool-calling/tool-calling.module';
 import { DocumentParserService } from './rag/document-parser.service';
 import { DocumentIngestionService } from './rag/document-ingestion.service';
+import { QueryRewriteService } from './rag/query-rewrite.service';
 
 @Module({
   imports: [
@@ -42,6 +43,7 @@ import { DocumentIngestionService } from './rag/document-ingestion.service';
     RetrievalOrchestrator,
     DocumentParserService,
     DocumentIngestionService,
+    QueryRewriteService,
     TransformerExplorerService,
     SelfAttentionExplorerService,
     MultiHeadAttentionExplorerService,

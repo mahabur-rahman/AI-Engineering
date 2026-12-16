@@ -251,4 +251,30 @@ describe('VectorDbService versioned embedding storage and search', () => {
       service.listDocumentChunks('doc-a', 'tenant-a', 501),
     ).rejects.toThrow('limit must be between');
   });
+
+  it('applies parameterized metadata/date filters to tenant-scoped vector search', async () => {
+    const { service, queryRaw } = makeVersionedService();
+    queryRaw.mockResolvedValueOnce([]);
+    await service.semanticSearchByEmbedding(
+      Array.from({ length: 768 }, () => 0.1),
+      'tenant-a',
+      5,
+      0.4,
+      {
+        documentType: 'pdf',
+        source: 'policy.pdf',
+        createdAfter: '2026-01-01T00:00:00.000Z',
+      },
+    );
+    const calls = queryRaw.mock.calls as unknown as Array<
+      [TemplateStringsArray, ...unknown[]]
+    >;
+    const sql = calls[0]?.[0].join('');
+    expect(sql).toContain('d.metadata->>');
+    expect(sql).toContain('d.source =');
+    expect(sql).toContain('d."createdAt" >=');
+    expect(sql).toContain('c."tenantId" =');
+    expect(calls[0]?.slice(1)).toContain('tenant-a');
+    expect(calls[0]?.slice(1)).toContain('pdf');
+  });
 });

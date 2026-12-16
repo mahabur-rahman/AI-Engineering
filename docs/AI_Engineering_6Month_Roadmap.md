@@ -794,3 +794,15 @@ See [Week 10 Vector Search](week10_vector_search.md). Automated verification pas
 | Grounded RAG | Reuses `/ask`, hybrid retrieval, untrusted-context prompt, no-answer behavior, and chunk/document/page/source citations | Existing and reused |
 
 See [Week 11 RAG Fundamentals](week11_rag_fundamentals.md). Implementation and automated verification are complete; live upload/retrieval checks remain for learner-run terminal verification.
+
+### Week 12 — Advanced RAG
+
+| Area | Implementation | Status |
+| --- | --- | --- |
+| Query rewriting and expansion | Optional local LLM rewrite with original-query fallback; reuses bounded multi-query generation | Automated verification passed |
+| Retrieval improvements | Existing HyDE, hybrid RRF, local LLM reranker, parent-child reused; search concurrency capped and configurable | Automated verification passed |
+| Metadata filtering | Tenant plus validated document ID/type/source/date filters applied to vector and keyword SQL | Automated verification passed |
+| Context compression | Optional verbatim sentence selection with full-source fallback and citation preservation; reports context character counts | Automated verification passed |
+| Evaluation and architecture notes | Extends labeled retrieval benchmark; documents multi-hop/agentic/graph/multimodal/web trade-offs | Automated verification passed; local quality benchmark not yet run |
+
+See [Week 12 Advanced RAG](week12_advanced_rag.md). Full automated verification passed on 2026-12-16: 58 suites and 391 tests, TypeScript type-check, Nest build, and scoped ESLint. Local PostgreSQL/Ollama retrieval benchmark and manual API checks remain learner-run.

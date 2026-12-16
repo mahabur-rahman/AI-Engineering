@@ -65,6 +65,10 @@ export class KeywordRetrievalService implements OnModuleDestroy {
       WHERE c."tenantId" = ${tenantId}
         AND d."isActive" = true
         AND (${documentId}::text IS NULL OR c."sourceDocumentId" = ${documentId})
+        AND (${filters.documentType ?? null}::text IS NULL OR d.metadata->>'documentType' = ${filters.documentType ?? null})
+        AND (${filters.source ?? null}::text IS NULL OR d.source = ${filters.source ?? null})
+        AND (${filters.createdAfter ?? null}::timestamptz IS NULL OR d."createdAt" >= ${filters.createdAfter ?? null}::timestamptz)
+        AND (${filters.createdBefore ?? null}::timestamptz IS NULL OR d."createdAt" <= ${filters.createdBefore ?? null}::timestamptz)
         AND to_tsvector(${FTS_CONFIG}::regconfig, c.content) @@ q.tsq
         AND ts_rank_cd(to_tsvector(${FTS_CONFIG}::regconfig, c.content), q.tsq) >= ${minScore}
       ORDER BY score DESC, c.id ASC
