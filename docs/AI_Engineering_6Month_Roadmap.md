@@ -770,3 +770,16 @@ See the [Week 8 Function / Tool Calling guide](week8_tool_calling.md) for the re
 | Dependencies and checks | Reused NestJS, Ollama HTTP, Prisma, pgvector, Zod, and Jest | No new packages required; 50 suites / 358 tests, type-check, production build, scoped ESLint, Prisma validate/generate, and diff check passed |
 
 See the [Week 9 Embeddings guide](week9_embeddings.md) for the repository audit, architecture, API examples, migration command, test instructions, local provider evidence, limitations, and manual terminal verification record. Core manual checks passed on 2026-12-15; optional second-model comparison remains pending.
+
+## Weeks 10–12 — Retrieval and RAG implementation status
+
+### Week 10 — Vector Database and Advanced Search
+
+| Area | Implementation | Status |
+| --- | --- | --- |
+| Vector store and exact search | Reuses pgvector chunk/profile storage, compatibility checks, tenant-scoped cosine Top-K, Week 3 keyword search and RRF | Existing and reused |
+| Indexing | Additive 768D HNSW cosine index migration; no unsupported mixed-dimension HNSW index | Implemented; migration not yet applied by learner |
+| Lifecycle and inspection | Tenant-scoped document delete with cascading vector cleanup; pg_indexes HNSW inspection API | Implemented; automated checks pending final run |
+| Hybrid search | PostgreSQL full-text `ts_rank_cd` + semantic search fused by RRF; documented as lexical ranking rather than BM25 | Existing and reused |
+
+See [Week 10 Vector Search](week10_vector_search.md). Implementation is underway; automated and manual verification are not yet complete.

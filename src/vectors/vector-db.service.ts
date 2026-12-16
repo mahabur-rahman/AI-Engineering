@@ -476,6 +476,31 @@ export class VectorDbService {
     }));
   }
 
+  /** Deletes one tenant-owned parent; FK cascades remove chunks and every vector profile. */
+  async deleteDocument(documentId: string, tenantId: string): Promise<boolean> {
+    if (!documentId?.trim() || !tenantId?.trim()) {
+      throw new BadRequestException('Document ID and tenant ID are required.');
+    }
+    const deleted = await this.prisma.$executeRaw`
+      DELETE FROM "Document"
+      WHERE id = ${documentId} AND "tenantId" = ${tenantId}
+    `;
+    return deleted > 0;
+  }
+
+  async getVectorIndexes(): Promise<
+    Array<{ name: string; table: string; definition: string }>
+  > {
+    return this.prisma.$queryRaw`
+      SELECT indexname AS name, tablename AS table, indexdef AS definition
+      FROM pg_indexes
+      WHERE schemaname = current_schema()
+        AND tablename IN ('DocumentChunk', 'DocumentEmbedding')
+        AND indexdef ILIKE '%hnsw%'
+      ORDER BY tablename, indexname
+    `;
+  }
+
   async getParentContexts(
     documentIds: string[],
     childChunkIds: string[],

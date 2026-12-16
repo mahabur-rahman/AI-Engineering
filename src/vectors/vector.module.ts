@@ -9,6 +9,7 @@ import { VectorController } from './vector.controller';
 import { VectorDbService } from './vector-db.service';
 import { EmbeddingService } from './embedding.service';
 import { EmbeddingController } from './embedding.controller';
+import { VectorSearchController } from './vector-search.controller';
 
 // =====================================================
 // VECTOR MODULE
@@ -29,7 +30,7 @@ import { EmbeddingController } from './embedding.controller';
 
 @Module({
   imports: [ConfigModule], // Needed for environment variables
-  controllers: [VectorController, EmbeddingController],
+  controllers: [VectorController, EmbeddingController, VectorSearchController],
   providers: [EmbeddingService, VectorDbService],
   exports: [EmbeddingService, VectorDbService], // Export for other modules to use
 })

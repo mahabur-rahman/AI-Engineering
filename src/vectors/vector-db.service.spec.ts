@@ -80,7 +80,11 @@ describe('VectorDbService versioned embedding storage and search', () => {
     const queryRaw = jest.fn();
     const service = new VectorDbService({} as EmbeddingService);
     Object.assign(service, {
-      prisma: { $transaction: transaction, $queryRaw: queryRaw },
+      prisma: {
+        $transaction: transaction,
+        $queryRaw: queryRaw,
+        $executeRaw: executeRaw,
+      },
     });
     return { service, executeRaw, transaction, queryRaw };
   }
@@ -178,5 +182,35 @@ describe('VectorDbService versioned embedding storage and search', () => {
     const sql = calls[0]?.[0];
     expect(sql.join('')).toContain('d."tenantId" =');
     expect(sql.join('')).toContain('d."isActive" = true');
+  });
+
+  it('deletes a document by both document and tenant id so FK cascades clear vectors', async () => {
+    const { service, executeRaw } = makeVersionedService();
+    executeRaw.mockResolvedValueOnce(1);
+    await expect(service.deleteDocument('doc-a', 'tenant-a')).resolves.toBe(
+      true,
+    );
+    const calls = executeRaw.mock.calls as unknown as Array<
+      [TemplateStringsArray, ...unknown[]]
+    >;
+    expect(calls[0]?.[0].join('')).toContain('"tenantId" =');
+  });
+
+  it('lists HNSW indexes using catalog metadata', async () => {
+    const { service, queryRaw } = makeVersionedService();
+    queryRaw.mockResolvedValueOnce([
+      {
+        name: 'DocumentChunk_embedding_cosine_hnsw_idx',
+        table: 'DocumentChunk',
+        definition: 'USING hnsw',
+      },
+    ]);
+    await expect(service.getVectorIndexes()).resolves.toMatchObject([
+      { name: 'DocumentChunk_embedding_cosine_hnsw_idx' },
+    ]);
+    const calls = queryRaw.mock.calls as unknown as Array<
+      [TemplateStringsArray, ...unknown[]]
+    >;
+    expect(calls[0]?.[0].join('')).toContain('pg_indexes');
   });
 });
