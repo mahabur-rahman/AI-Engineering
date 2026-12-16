@@ -3,7 +3,11 @@
 // native PostgreSQL has no BM25. BM25 would need an engine such as
 // Elasticsearch/OpenSearch (or a Postgres BM25 extension) behind this same service.
 
-import { BadRequestException, Injectable, OnModuleDestroy } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  OnModuleDestroy,
+} from '@nestjs/common';
 import { PrismaClient } from '@prisma/client';
 import type { KeywordResult, RetrievalFilters } from './retrieval.types';
 
@@ -42,6 +46,7 @@ export class KeywordRetrievalService implements OnModuleDestroy {
         content: string;
         sourceDocumentId: string;
         tenantId: string;
+        source: string | null;
         pageNumber: number | null;
         chunkIndex: number | null;
         score: number;
@@ -51,11 +56,14 @@ export class KeywordRetrievalService implements OnModuleDestroy {
         SELECT to_tsquery(${FTS_CONFIG}::regconfig,
           replace(plainto_tsquery(${FTS_CONFIG}::regconfig, ${query})::text, '&', '|')) AS tsq
       )
-      SELECT c.id, c.content, c."sourceDocumentId", c."tenantId",
+      SELECT c.id, c.content, c."sourceDocumentId", c."tenantId", d.source,
              c."pageNumber", c."chunkIndex",
              ts_rank_cd(to_tsvector(${FTS_CONFIG}::regconfig, c.content), q.tsq) AS score
-      FROM "DocumentChunk" c, q
+      FROM "DocumentChunk" c
+      JOIN "Document" d ON d.id = c."sourceDocumentId" AND d."tenantId" = c."tenantId",
+      q
       WHERE c."tenantId" = ${tenantId}
+        AND d."isActive" = true
         AND (${documentId}::text IS NULL OR c."sourceDocumentId" = ${documentId})
         AND to_tsvector(${FTS_CONFIG}::regconfig, c.content) @@ q.tsq
         AND ts_rank_cd(to_tsvector(${FTS_CONFIG}::regconfig, c.content), q.tsq) >= ${minScore}
@@ -69,6 +77,7 @@ export class KeywordRetrievalService implements OnModuleDestroy {
       keywordScore: Number(row.score),
       sourceDocumentId: row.sourceDocumentId,
       tenantId: row.tenantId,
+      source: row.source ?? undefined,
       pageNumber: row.pageNumber ?? undefined,
       chunkIndex: row.chunkIndex ?? undefined,
     }));

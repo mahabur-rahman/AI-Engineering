@@ -21,6 +21,8 @@ import { PromptEngineeringModule } from './prompts/prompt-engineering.module';
 import { LlmApiModule } from './llm-api/llm-api.module';
 import { StructuredOutputModule } from './structured-output/structured-output.module';
 import { ToolCallingModule } from './tool-calling/tool-calling.module';
+import { DocumentParserService } from './rag/document-parser.service';
+import { DocumentIngestionService } from './rag/document-ingestion.service';
 
 @Module({
   imports: [
@@ -38,6 +40,8 @@ import { ToolCallingModule } from './tool-calling/tool-calling.module';
     HyDEService,
     ParentContextService,
     RetrievalOrchestrator,
+    DocumentParserService,
+    DocumentIngestionService,
     TransformerExplorerService,
     SelfAttentionExplorerService,
     MultiHeadAttentionExplorerService,

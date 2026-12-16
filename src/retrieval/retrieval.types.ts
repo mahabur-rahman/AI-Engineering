@@ -11,6 +11,7 @@ export interface KeywordResult {
   keywordScore: number;
   sourceDocumentId: string;
   tenantId: string;
+  source?: string;
   pageNumber?: number;
   chunkIndex?: number;
 }
@@ -41,6 +42,7 @@ export interface HybridResult {
   chunkId: string;
   documentId: string;
   tenantId: string;
+  source?: string;
   content: string;
   pageNumber?: number;
   chunkIndex?: number;

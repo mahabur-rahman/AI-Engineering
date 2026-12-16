@@ -87,6 +87,7 @@ export interface AskResponse {
     rerankerRank?: number;
     pageNumber?: number;
     chunkIndex?: number;
+    source?: string;
     queryRanks?: number[];
     queryScores?: number[];
     matchedQueryCount?: number;
@@ -323,6 +324,9 @@ ${question}
       rerankerRank: source.rerankerRank,
       pageNumber: source.pageNumber,
       chunkIndex: source.chunkIndex,
+      ...(source.source || source.parentSource
+        ? { source: source.source ?? source.parentSource }
+        : {}),
       queryRanks: source.queryRanks,
       queryScores: source.queryScores,
       matchedQueryCount: source.matchedQueryCount,

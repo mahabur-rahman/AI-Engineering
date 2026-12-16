@@ -29,6 +29,7 @@ export interface StoreDocumentRequest {
   content: string;
   tenantId: string;
   source?: string;
+  metadata?: Record<string, unknown>;
   embeddingProfile?: EmbeddingProfile;
   chunks: Array<{
     content: string;
@@ -88,6 +89,7 @@ export interface SearchResult {
   similarity: number; // cosine similarity score 0-1
   sourceDocumentId: string;
   tenantId: string;
+  source?: string;
   pageNumber?: number;
   chunkIndex?: number;
 }
@@ -254,9 +256,10 @@ export class VectorDbService {
       await this.prisma.$transaction(async (tx) => {
         await tx.$executeRaw`
           INSERT INTO "Document" (
-            id, title, content, source, "tenantId", language, "isActive", "createdAt", "updatedAt"
+            id, title, content, source, "tenantId", language, "isActive", metadata, "createdAt", "updatedAt"
           ) VALUES (
-            ${documentId}, ${title}, ${content}, ${source || null}, ${tenantId}, 'en', true, NOW(), NOW()
+            ${documentId}, ${title}, ${content}, ${source || null}, ${tenantId}, 'en', true,
+            ${request.metadata ? JSON.stringify(request.metadata) : null}::jsonb, NOW(), NOW()
           )
         `;
 
@@ -325,6 +328,56 @@ export class VectorDbService {
       );
     }
     return rows;
+  }
+
+  async listDocuments(tenantId: string, limit = 50, offset = 0) {
+    if (!tenantId?.trim())
+      throw new BadRequestException('Tenant ID is required.');
+    if (
+      !Number.isInteger(limit) ||
+      limit < 1 ||
+      limit > 100 ||
+      !Number.isInteger(offset) ||
+      offset < 0 ||
+      offset > 100_000
+    )
+      throw new BadRequestException('Invalid document pagination.');
+    return this.prisma.$queryRaw<Array<Record<string, unknown>>>`
+      SELECT d.id, d.title, d.source, d.metadata, d."createdAt", d."updatedAt",
+        COUNT(c.id)::int AS "chunkCount"
+      FROM "Document" d LEFT JOIN "DocumentChunk" c
+        ON c."sourceDocumentId" = d.id AND c."tenantId" = d."tenantId"
+      WHERE d."tenantId" = ${tenantId} AND d."isActive" = true
+      GROUP BY d.id ORDER BY d."createdAt" DESC, d.id LIMIT ${limit} OFFSET ${offset}
+    `;
+  }
+
+  async getDocument(documentId: string, tenantId: string) {
+    if (!documentId?.trim() || !tenantId?.trim())
+      throw new BadRequestException('Document ID and tenant ID are required.');
+    const rows = await this.prisma.$queryRaw<Array<Record<string, unknown>>>`
+      SELECT d.id, d.title, d.source, d.metadata, d.content, d."createdAt", d."updatedAt",
+        COUNT(c.id)::int AS "chunkCount"
+      FROM "Document" d LEFT JOIN "DocumentChunk" c
+        ON c."sourceDocumentId" = d.id AND c."tenantId" = d."tenantId"
+      WHERE d.id = ${documentId} AND d."tenantId" = ${tenantId} AND d."isActive" = true
+      GROUP BY d.id
+    `;
+    return rows[0] ?? null;
+  }
+
+  async listDocumentChunks(documentId: string, tenantId: string, limit = 100) {
+    if (!documentId?.trim() || !tenantId?.trim())
+      throw new BadRequestException('Document ID and tenant ID are required.');
+    if (!Number.isInteger(limit) || limit < 1 || limit > 500)
+      throw new BadRequestException('limit must be between 1 and 500.');
+    return this.prisma.$queryRaw<Array<Record<string, unknown>>>`
+      SELECT c.id AS "chunkId", c.content, c."chunkIndex", c."pageNumber", c.metadata
+      FROM "DocumentChunk" c JOIN "Document" d
+        ON d.id = c."sourceDocumentId" AND d."tenantId" = c."tenantId"
+      WHERE d.id = ${documentId} AND d."tenantId" = ${tenantId} AND d."isActive" = true
+      ORDER BY c."chunkIndex" NULLS LAST, c.id LIMIT ${limit}
+    `;
   }
 
   async storeVersionedEmbeddings(
@@ -660,19 +713,22 @@ export class VectorDbService {
       // Order by similarity descending (highest first)
       const results = await this.prisma.$queryRaw`
         SELECT
-          id,
-          content,
-          "sourceDocumentId",
-          "tenantId",
-          "pageNumber",
-          "chunkIndex",
-          (1 - (embedding <=> ${JSON.stringify(queryEmbedding)}::vector)) as similarity
-        FROM "DocumentChunk"
-        WHERE embedding IS NOT NULL
-          AND "tenantId" = ${tenantId}
-          AND (${filters.sourceDocumentId ?? null}::text IS NULL OR "sourceDocumentId" = ${filters.sourceDocumentId ?? null})
-          AND (1 - (embedding <=> ${JSON.stringify(queryEmbedding)}::vector)) >= ${minSimilarity}
-        ORDER BY embedding <=> ${JSON.stringify(queryEmbedding)}::vector
+          c.id,
+          c.content,
+          c."sourceDocumentId",
+          c."tenantId",
+          c."pageNumber",
+          c."chunkIndex",
+          d.source,
+          (1 - (c.embedding <=> ${JSON.stringify(queryEmbedding)}::vector)) as similarity
+        FROM "DocumentChunk" c
+        JOIN "Document" d ON d.id = c."sourceDocumentId" AND d."tenantId" = c."tenantId"
+        WHERE c.embedding IS NOT NULL
+          AND c."tenantId" = ${tenantId}
+          AND d."isActive" = true
+          AND (${filters.sourceDocumentId ?? null}::text IS NULL OR c."sourceDocumentId" = ${filters.sourceDocumentId ?? null})
+          AND (1 - (c.embedding <=> ${JSON.stringify(queryEmbedding)}::vector)) >= ${minSimilarity}
+        ORDER BY c.embedding <=> ${JSON.stringify(queryEmbedding)}::vector
         LIMIT ${topK}
       `;
 
@@ -683,6 +739,7 @@ export class VectorDbService {
           content: string;
           sourceDocumentId: string;
           tenantId: string;
+          source: string | null;
           pageNumber: number | null;
           chunkIndex: number | null;
           similarity: number;
@@ -693,6 +750,7 @@ export class VectorDbService {
         similarity: r.similarity,
         sourceDocumentId: r.sourceDocumentId,
         tenantId: r.tenantId,
+        source: r.source ?? undefined,
         pageNumber: r.pageNumber ?? undefined,
         chunkIndex: r.chunkIndex ?? undefined,
       }));

@@ -779,7 +779,18 @@ See the [Week 9 Embeddings guide](week9_embeddings.md) for the repository audit,
 | --- | --- | --- |
 | Vector store and exact search | Reuses pgvector chunk/profile storage, compatibility checks, tenant-scoped cosine Top-K, Week 3 keyword search and RRF | Existing and reused |
 | Indexing | Additive 768D HNSW cosine index migration; no unsupported mixed-dimension HNSW index | Implemented; migration not yet applied by learner |
-| Lifecycle and inspection | Tenant-scoped document delete with cascading vector cleanup; pg_indexes HNSW inspection API | Implemented; automated checks pending final run |
+| Lifecycle and inspection | Tenant-scoped document delete with cascading vector cleanup; pg_indexes HNSW inspection API | Automated verification passed; migration not yet applied by learner |
 | Hybrid search | PostgreSQL full-text `ts_rank_cd` + semantic search fused by RRF; documented as lexical ranking rather than BM25 | Existing and reused |
 
-See [Week 10 Vector Search](week10_vector_search.md). Implementation is underway; automated and manual verification are not yet complete.
+See [Week 10 Vector Search](week10_vector_search.md). Automated verification passed on 2026-12-16; the additive index migration and live API checks still require learner-run terminal verification.
+
+### Week 11 — RAG Fundamentals
+
+| Area | Implementation | Status |
+| --- | --- | --- |
+| File ingestion | TXT/Markdown/HTML in Node; PDF through local `pdftotext`; DOCX through local `unzip`; bounded size and extracted-text limits | Implemented; system PDF/DOCX utilities required |
+| Processing pipeline | Existing configurable character chunker, duplicate chunk removal, bounded Week 9 embedding batches, transactional document/chunk/vector storage, format/source metadata | Implemented; automated tests passed |
+| Document lifecycle | Tenant-filtered upload, list, details/chunks, and cascading delete endpoints | Implemented; automated tests passed |
+| Grounded RAG | Reuses `/ask`, hybrid retrieval, untrusted-context prompt, no-answer behavior, and chunk/document/page/source citations | Existing and reused |
+
+See [Week 11 RAG Fundamentals](week11_rag_fundamentals.md). Implementation and automated verification are complete; live upload/retrieval checks remain for learner-run terminal verification.

@@ -108,6 +108,7 @@ describe('RagService', () => {
       jest.fn().mockResolvedValue([
         hit({
           chunkId: 'chunk-1',
+          source: 'refund-policy.pdf',
           pageNumber: 2,
           chunkIndex: 0,
           keywordScore: 0.4,
@@ -159,6 +160,7 @@ describe('RagService', () => {
         matchedQueryCount: 1,
         pageNumber: 2,
         chunkIndex: 0,
+        source: 'refund-policy.pdf',
       },
     ]);
     expect(aiService.generate).toHaveBeenCalledWith(
