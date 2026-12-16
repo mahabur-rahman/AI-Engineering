@@ -98,6 +98,11 @@ function build() {
   const config = {
     get: jest.fn((): string | undefined => undefined),
   };
+  const queryRewrite = {
+    rewrite: jest.fn((query: string) =>
+      Promise.resolve({ query, rewritten: false, usedFallback: false }),
+    ),
+  };
   const service = new RetrievalOrchestrator(
     vectorDb as unknown as VectorDbService,
     hybrid as unknown as HybridRetrievalService,
@@ -106,6 +111,7 @@ function build() {
     reranker,
     parentContext as unknown as ParentContextService,
     config as unknown as ConfigService,
+    queryRewrite as never,
   );
   return {
     service,
@@ -116,6 +122,7 @@ function build() {
     reranker,
     parentContext,
     config,
+    queryRewrite,
   };
 }
 
@@ -267,6 +274,54 @@ describe('RetrievalOrchestrator', () => {
       }),
     );
     expect(result.metadata.requestId).toBe('manual-request-7');
+  });
+
+  it('uses a safe rewritten query alongside the original and bounded expansions', async () => {
+    const { service, hybrid, queryRewrite, multiQuery } = build();
+    queryRewrite.rewrite.mockResolvedValue({
+      query: 'refund reimbursement duration',
+      rewritten: true,
+      usedFallback: false,
+    });
+    const result = await service.execute({
+      ...baseRequest,
+      useQueryRewrite: true,
+      useMultiQuery: true,
+      useHyde: false,
+      useReranker: false,
+    });
+    expect(queryRewrite.rewrite).toHaveBeenCalledWith(baseRequest.question);
+    expect(multiQuery.generateQueries).toHaveBeenCalledWith(
+      baseRequest.question,
+      baseRequest.queryCount,
+    );
+    expect(hybrid.searchWithDiagnostics).toHaveBeenCalledTimes(3);
+    expect(result.metadata).toMatchObject({
+      queryRewriteEnabled: true,
+      queryRewriteApplied: true,
+      queryRewriteFallback: false,
+      stageStatus: { queryRewriting: 'success' },
+    });
+    expect(result.metadata.strategiesUsed).toContain('query-rewrite');
+  });
+
+  it('passes document metadata filters to vector-only search without accepting tenant filters', async () => {
+    const { service, vectorDb } = build();
+    await service.execute({
+      ...baseRequest,
+      retrievalStrategy: 'vector',
+      useMultiQuery: false,
+      useHyde: false,
+      useReranker: false,
+      filters: { documentType: 'pdf', source: 'refund.pdf' },
+    });
+    expect(vectorDb.semanticSearchWithDiagnostics).toHaveBeenCalledWith(
+      baseRequest.question,
+      'tenant-a',
+      10,
+      0.5,
+      { documentType: 'pdf', source: 'refund.pdf' },
+    );
   });
 
   it('rejects invalid environment strategy and reports complete retrieval failure', async () => {

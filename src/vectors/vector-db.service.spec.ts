@@ -213,4 +213,68 @@ describe('VectorDbService versioned embedding storage and search', () => {
     >;
     expect(calls[0]?.[0].join('')).toContain('pg_indexes');
   });
+
+  it('lists documents with tenant scoping and bounded pagination', async () => {
+    const { service, queryRaw } = makeVersionedService();
+    queryRaw.mockResolvedValueOnce([{ id: 'doc-a', chunkCount: 2 }]);
+    await expect(service.listDocuments('tenant-a', 10, 5)).resolves.toEqual([
+      { id: 'doc-a', chunkCount: 2 },
+    ]);
+    const calls = queryRaw.mock.calls as unknown as Array<
+      [TemplateStringsArray, ...unknown[]]
+    >;
+    expect(calls[0]?.[0].join('')).toContain('d."tenantId" =');
+    await expect(service.listDocuments('tenant-a', 101, 0)).rejects.toThrow(
+      'Invalid document pagination',
+    );
+  });
+
+  it('gets a document and its chunks only within the requested tenant', async () => {
+    const { service, queryRaw } = makeVersionedService();
+    queryRaw
+      .mockResolvedValueOnce([{ id: 'doc-a', chunkCount: 1 }])
+      .mockResolvedValueOnce([{ chunkId: 'chunk-a', content: 'policy' }]);
+    await expect(
+      service.getDocument('doc-a', 'tenant-a'),
+    ).resolves.toMatchObject({ id: 'doc-a' });
+    await expect(
+      service.listDocumentChunks('doc-a', 'tenant-a'),
+    ).resolves.toEqual([{ chunkId: 'chunk-a', content: 'policy' }]);
+    const calls = queryRaw.mock.calls as unknown as Array<
+      [TemplateStringsArray, ...unknown[]]
+    >;
+    expect(calls).toHaveLength(2);
+    expect(
+      calls.every(([sql]) => sql.join('').includes('d."tenantId" =')),
+    ).toBe(true);
+    await expect(
+      service.listDocumentChunks('doc-a', 'tenant-a', 501),
+    ).rejects.toThrow('limit must be between');
+  });
+
+  it('applies parameterized metadata/date filters to tenant-scoped vector search', async () => {
+    const { service, queryRaw } = makeVersionedService();
+    queryRaw.mockResolvedValueOnce([]);
+    await service.semanticSearchByEmbedding(
+      Array.from({ length: 768 }, () => 0.1),
+      'tenant-a',
+      5,
+      0.4,
+      {
+        documentType: 'pdf',
+        source: 'policy.pdf',
+        createdAfter: '2026-01-01T00:00:00.000Z',
+      },
+    );
+    const calls = queryRaw.mock.calls as unknown as Array<
+      [TemplateStringsArray, ...unknown[]]
+    >;
+    const sql = calls[0]?.[0].join('');
+    expect(sql).toContain('d.metadata->>');
+    expect(sql).toContain('d.source =');
+    expect(sql).toContain('d."createdAt" >=');
+    expect(sql).toContain('c."tenantId" =');
+    expect(calls[0]?.slice(1)).toContain('tenant-a');
+    expect(calls[0]?.slice(1)).toContain('pdf');
+  });
 });

@@ -7,6 +7,7 @@ export interface BenchmarkStrategyDefinition {
     | 'retrievalStrategy'
     | 'useMultiQuery'
     | 'useHyde'
+    | 'useQueryRewrite'
     | 'useReranker'
     | 'expandParentContext'
   >;
@@ -48,6 +49,17 @@ export const retrievalBenchmarkStrategies: BenchmarkStrategyDefinition[] = [
     options: {
       retrievalStrategy: 'hybrid',
       useMultiQuery: true,
+      useHyde: false,
+      useReranker: false,
+      expandParentContext: false,
+    },
+  },
+  {
+    name: 'rewrite-multi-query-hybrid',
+    options: {
+      retrievalStrategy: 'hybrid',
+      useMultiQuery: true,
+      useQueryRewrite: true,
       useHyde: false,
       useReranker: false,
       expandParentContext: false,

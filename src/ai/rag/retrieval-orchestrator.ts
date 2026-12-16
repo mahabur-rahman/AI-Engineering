@@ -13,10 +13,13 @@ import type {
   HybridResult,
   HybridOptions,
 } from '../../retrieval/retrieval.types';
+import { validateRetrievalFilters } from '../../retrieval/retrieval.types';
 import { VectorDbService } from '../../vectors/vector-db.service';
 import { Reranker } from '../reranking/reranker.types';
 import { applyReranking } from '../reranking/reranker';
 import { HyDEService } from './hyde.service';
+import { QueryRewriteService } from './query-rewrite.service';
+import { mapSettledWithConcurrency } from './bounded-map';
 import {
   mergeMultiQueryResults,
   MultiQueryService,
@@ -44,8 +47,15 @@ export interface RetrievalOrchestrationRequest {
   keywordMinScore?: number;
   rrfK?: number;
   sourceDocumentId?: string;
+  filters?: import('../../retrieval/retrieval.types').RetrievalFilters;
+  documentType?: 'txt' | 'markdown' | 'html' | 'pdf' | 'docx';
+  source?: string;
+  createdAfter?: string;
+  createdBefore?: string;
   retrievalStrategy?: RetrievalStrategy;
   useMultiQuery?: boolean;
+  useQueryRewrite?: boolean;
+  useContextCompression?: boolean;
   useHyde?: boolean;
   useReranker?: boolean;
   expandParentContext?: boolean;
@@ -56,6 +66,7 @@ export interface RetrievalOrchestrationRequest {
 export interface RetrievalStageTimingsMs {
   queryProcessing: number;
   queryGeneration: number;
+  queryRewriting: number;
   queryEmbeddingGeneration: number;
   hydeGeneration: number;
   embeddingGeneration: number;
@@ -75,6 +86,10 @@ export interface RetrievalRunMetadata {
   strategiesUsed: string[];
   multiQueryEnabled: boolean;
   queryGenerationFallback: boolean;
+  queryRewriteEnabled: boolean;
+  queryRewriteApplied: boolean;
+  queryRewriteFallback: boolean;
+  contextCompressionEnabled: boolean;
   successfulQueryCount: number;
   hydeEnabled: boolean;
   hydeFallback?: boolean;
@@ -86,6 +101,7 @@ export interface RetrievalRunMetadata {
   parentExpansionFallbackCount: number;
   stageStatus: {
     queryProcessing: RetrievalStageStatus;
+    queryRewriting: RetrievalStageStatus;
     multiQueryGeneration: RetrievalStageStatus;
     queryEmbeddingGeneration: RetrievalStageStatus;
     hydeGeneration: RetrievalStageStatus;
@@ -122,6 +138,7 @@ export class RetrievalOrchestrator {
     private readonly reranker: Reranker,
     private readonly parentContext: ParentContextService,
     private readonly config: ConfigService,
+    private readonly queryRewrite: QueryRewriteService,
   ) {}
 
   async execute(
@@ -135,6 +152,20 @@ export class RetrievalOrchestrator {
     if (!tenantId) throw new BadRequestException('tenantId is required');
 
     const settings = this.resolveSettings(request);
+    const retrievalFilters = validateRetrievalFilters({
+      ...(request.filters ?? {}),
+      ...(request.sourceDocumentId
+        ? { sourceDocumentId: request.sourceDocumentId }
+        : {}),
+      ...(request.documentType ? { documentType: request.documentType } : {}),
+      ...(request.source ? { source: request.source } : {}),
+      ...(request.createdAfter ? { createdAfter: request.createdAfter } : {}),
+      ...(request.createdBefore
+        ? { createdBefore: request.createdBefore }
+        : {}),
+    });
+    // Validate the concurrency limit before spending tokens on optional LLM stages.
+    const concurrency = this.resolveRetrievalConcurrency();
     const queryProcessingMs = performance.now() - totalStartedAt;
     const queryGenerationPromise = this.measure(() =>
       settings.useMultiQuery
@@ -148,10 +179,19 @@ export class RetrievalOrchestrator {
           value: undefined,
           elapsedMs: 0,
         });
-    const [queryExpansionTimed, hydeTimed] = await Promise.all([
-      queryGenerationPromise,
-      hydePromise,
-    ]);
+    const queryRewritePromise = settings.useQueryRewrite
+      ? this.measure(() => this.queryRewrite.rewrite(query))
+      : Promise.resolve({
+          success: true as const,
+          value: { query, rewritten: false, usedFallback: false },
+          elapsedMs: 0,
+        });
+    const [queryExpansionTimed, hydeTimed, queryRewriteTimed] =
+      await Promise.all([
+        queryGenerationPromise,
+        hydePromise,
+        queryRewritePromise,
+      ]);
     if (!queryExpansionTimed.success) {
       this.logger.warn(
         `query generation failed requestId=${requestId}; using original query errorType=${errorType(queryExpansionTimed.error)}`,
@@ -167,9 +207,17 @@ export class RetrievalOrchestrator {
       : { queries: [query], usedFallback: true };
     const hydeResult =
       settings.useHyde && hydeTimed.success ? hydeTimed.value : undefined;
-    const queryList = queryExpansion.queries.length
-      ? queryExpansion.queries
-      : [query];
+    const rewriteResult = queryRewriteTimed.success
+      ? queryRewriteTimed.value
+      : { query, rewritten: false, usedFallback: true };
+    const queryList = uniqueQueries([
+      query,
+      ...(rewriteResult.rewritten ? [rewriteResult.query] : []),
+      ...queryExpansion.queries,
+    ]).slice(
+      0,
+      Math.min(6, request.queryCount + (rewriteResult.rewritten ? 1 : 0)),
+    );
 
     const searchOptions: Partial<HybridOptions> = {
       finalTopK: request.candidateTopK,
@@ -178,13 +226,13 @@ export class RetrievalOrchestrator {
       keywordMinScore: request.keywordMinScore,
       rrfK: request.rrfK,
       similarityThreshold: request.similarityThreshold,
-      filters: request.sourceDocumentId
-        ? { sourceDocumentId: request.sourceDocumentId }
-        : undefined,
+      filters: retrievalFilters,
     };
     const retrievalStartedAt = performance.now();
-    const queryOutcomes = await Promise.allSettled(
-      queryList.map((text) =>
+    const queryOutcomes = await mapSettledWithConcurrency(
+      queryList,
+      concurrency,
+      (text) =>
         this.search(
           text,
           tenantId,
@@ -192,7 +240,6 @@ export class RetrievalOrchestrator {
           request,
           searchOptions,
         ),
-      ),
     );
 
     const resultSets: HybridResult[][] = [];
@@ -343,10 +390,15 @@ export class RetrievalOrchestrator {
 
     const strategiesUsed: string[] = [settings.retrievalStrategy];
     if (settings.useMultiQuery) strategiesUsed.push('multi-query');
+    if (settings.useQueryRewrite && rewriteResult.rewritten)
+      strategiesUsed.push('query-rewrite');
     if (settings.useHyde) strategiesUsed.push('hyde');
     if (settings.useReranker) strategiesUsed.push('reranker');
     if (settings.expandParentContext) strategiesUsed.push('parent-child');
-    const strategy = this.strategyLabel(settings);
+    const strategy = this.strategyLabel({
+      ...settings,
+      queryRewriteApplied: rewriteResult.rewritten,
+    });
     const metadata: RetrievalRunMetadata = {
       requestId,
       strategy,
@@ -354,8 +406,14 @@ export class RetrievalOrchestrator {
       strategiesUsed,
       multiQueryEnabled: settings.useMultiQuery,
       queryGenerationFallback: queryExpansion.usedFallback,
+      queryRewriteEnabled: settings.useQueryRewrite,
+      queryRewriteApplied: rewriteResult.rewritten,
+      queryRewriteFallback:
+        settings.useQueryRewrite &&
+        (!queryRewriteTimed.success || rewriteResult.usedFallback),
       successfulQueryCount: resultSets.length,
       hydeEnabled: settings.useHyde,
+      contextCompressionEnabled: settings.useContextCompression,
       ...(settings.useHyde
         ? {
             hydeFallback: hydeResult?.usedFallback ?? true,
@@ -371,6 +429,11 @@ export class RetrievalOrchestrator {
       parentExpansionFallbackCount,
       stageStatus: {
         queryProcessing: 'success',
+        queryRewriting: !settings.useQueryRewrite
+          ? 'skipped'
+          : !queryRewriteTimed.success || rewriteResult.usedFallback
+            ? 'fallback'
+            : 'success',
         multiQueryGeneration: !settings.useMultiQuery
           ? 'skipped'
           : !queryExpansionTimed.success || queryExpansion.usedFallback
@@ -420,6 +483,7 @@ export class RetrievalOrchestrator {
     const timingsMs: RetrievalStageTimingsMs = {
       queryProcessing: queryProcessingMs,
       queryGeneration: queryExpansionTimed.elapsedMs,
+      queryRewriting: queryRewriteTimed.elapsedMs,
       queryEmbeddingGeneration: queryEmbeddingGenerationMs,
       hydeGeneration: hydeTimed.success
         ? (hydeTimed.value?.timingsMs?.generation ?? 0)
@@ -617,6 +681,16 @@ export class RetrievalOrchestrator {
         'MULTI_QUERY_ENABLED',
         true,
       ),
+      useQueryRewrite: this.resolveBoolean(
+        request.useQueryRewrite,
+        'QUERY_REWRITE_ENABLED',
+        false,
+      ),
+      useContextCompression: this.resolveBoolean(
+        request.useContextCompression,
+        'CONTEXT_COMPRESSION_ENABLED',
+        false,
+      ),
       useHyde: this.resolveBoolean(request.useHyde, 'HYDE_ENABLED', false),
       useReranker: this.resolveBoolean(
         request.useReranker,
@@ -629,6 +703,17 @@ export class RetrievalOrchestrator {
           ? this.resolveMaxExpandedParents(request.maxExpandedParents)
           : 3,
     };
+  }
+
+  private resolveRetrievalConcurrency(): number {
+    const configured = this.config.get<string>('RAG_RETRIEVAL_CONCURRENCY');
+    const value = configured === undefined ? 2 : Number(configured);
+    if (!Number.isInteger(value) || value < 1 || value > 4) {
+      throw new InternalServerErrorException(
+        'RAG_RETRIEVAL_CONCURRENCY must be an integer between 1 and 4',
+      );
+    }
+    return value;
   }
 
   private resolveMaxExpandedParents(requestValue?: number): number {
@@ -670,6 +755,7 @@ export class RetrievalOrchestrator {
     retrievalStrategy: RetrievalStrategy;
     useMultiQuery: boolean;
     useHyde: boolean;
+    queryRewriteApplied: boolean;
   }): string {
     const retrieval =
       settings.useMultiQuery && settings.retrievalStrategy === 'hybrid'
@@ -677,7 +763,10 @@ export class RetrievalOrchestrator {
         : settings.useMultiQuery
           ? `multi-query-${settings.retrievalStrategy}`
           : settings.retrievalStrategy;
-    return settings.useHyde ? `hyde+${retrieval}` : retrieval;
+    const rewritten = settings.queryRewriteApplied
+      ? `query-rewrite+${retrieval}`
+      : retrieval;
+    return settings.useHyde ? `hyde+${rewritten}` : rewritten;
   }
 
   private async measure<T>(work: () => Promise<T>): Promise<Timed<T>> {
@@ -693,6 +782,19 @@ export class RetrievalOrchestrator {
       };
     }
   }
+}
+
+function uniqueQueries(queries: string[]): string[] {
+  const seen = new Set<string>();
+  return queries
+    .map((query) => query.trim())
+    .filter((query) => {
+      const normalized = query.replace(/\s+/g, ' ').toLowerCase();
+      if (!normalized || normalized.length > 300 || seen.has(normalized))
+        return false;
+      seen.add(normalized);
+      return true;
+    });
 }
 
 function errorType(error: unknown): string {
