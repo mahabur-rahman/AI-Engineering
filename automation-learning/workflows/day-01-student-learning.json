@@ -1,0 +1,219 @@
+{
+  "name": "Day-1 : Student Learning Workflow",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -528,
+        -128
+      ],
+      "id": "d57ab752-3f0f-42a6-a70c-5bb9894062fb",
+      "name": "When clicking ‘Execute workflow’"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "777ef92c-2fc4-403b-84db-9d28515bbff1",
+              "name": "studentName",
+              "value": "Mahabur",
+              "type": "string"
+            },
+            {
+              "id": "a3c5dde6-b178-4c9d-8559-fd18839af5b4",
+              "name": "isLearning",
+              "value": false,
+              "type": "boolean"
+            },
+            {
+              "id": "67770ef8-0a45-4692-bab9-f4a646e8804e",
+              "name": "studyHours",
+              "value": 2,
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        -304,
+        -128
+      ],
+      "id": "a6efb8b4-a759-4f50-9d7d-950a24847b30",
+      "name": "Edit Fields"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "db5d3cd0-bdd4-4e8f-9739-8b0ce59aebd2",
+              "name": "greeting",
+              "value": "={{ \"Hello \" + $json.studentName }}",
+              "type": "string"
+            },
+            {
+              "id": "5e48802f-24f5-402c-ad12-77acf4103ad7",
+              "name": "studyMinutes",
+              "value": "={{ $json.studyHours * 60 }}",
+              "type": "number"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        -80,
+        -128
+      ],
+      "id": "b8e5c11c-b6e2-4577-aa35-d71a481eebcb",
+      "name": "Edit Fields1"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "7b59deb0-596b-4b0d-9c91-8e689a14f47c",
+              "leftValue": "={{ $json.isLearning }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        144,
+        -128
+      ],
+      "id": "221bca6f-e5fb-4013-85ae-67f8372ff084",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "839ea6ee-1ba4-4200-8690-d613d133dfc3",
+              "name": "is Learning",
+              "value": "currently learning",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        304,
+        -320
+      ],
+      "id": "f2c288f6-8f6a-49c7-87fa-3c3f107eb84e",
+      "name": "Edit Fields2"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "785f1eaa-a6cf-44fd-8bf4-e3ed03f552d8",
+              "name": "learningStatus",
+              "value": false,
+              "type": "boolean"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        368,
+        -32
+      ],
+      "id": "7eea04f1-af48-4c68-8897-8110935fa673",
+      "name": "Edit Fields3"
+    }
+  ],
+  "connections": {
+    "When clicking ‘Execute workflow’": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields1": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields2",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Edit Fields3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "active": false
+}

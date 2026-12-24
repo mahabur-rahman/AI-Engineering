@@ -1,0 +1,26 @@
+# 20 active days
+
+Study at your own pace over approximately three weeks. Each day includes a concept, a hands-on exercise and a short review. Record completion in PROGRESS.md after you do the work.
+
+| Day | Focus |
+| --- | --- |
+| 1 | n8n editor, workflow execution and triggers — complete |
+| 2 | Items, JSON and node input/output |
+| 3 | Expressions and data mapping |
+| 4 | Edit Fields, filtering and branching |
+| 5 | Loops, batching and merging |
+| 6 | HTTP Request and REST fundamentals |
+| 7 | Webhooks and request/response data |
+| 8 | Authentication and credential handling |
+| 9 | Business automation design |
+| 10 | Developer automation and scheduled jobs |
+| 11 | Error workflows and failure handling |
+| 12 | Retries, timeouts and idempotency |
+| 13 | Reusable sub-workflows |
+| 14 | Local Ollama integration |
+| 15 | Structured AI outputs and validation |
+| 16 | Local embeddings and retrieval |
+| 17 | AI agents and tool calling |
+| 18 | Monitoring, execution history and maintenance |
+| 19 | Final project implementation |
+| 20 | Final project verification and documentation |
