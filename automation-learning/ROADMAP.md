@@ -5,7 +5,7 @@ Study at your own pace over approximately three weeks. Each day includes a conce
 | Day | Focus |
 | --- | --- |
 | 1 | n8n editor, workflow execution and triggers — complete |
-| 2 | Items, JSON and node input/output |
+| 2 | Items, JSON and node input/output — complete |
 | 3 | Expressions and data mapping |
 | 4 | Edit Fields, filtering and branching |
 | 5 | Loops, batching and merging |

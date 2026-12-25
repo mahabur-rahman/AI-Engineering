@@ -5,6 +5,9 @@ Environment verified on 2026-12-24. n8n 3.7.5 is running on 127.0.0.1:5678 and i
 | Day | Status | Notes |
 | --- | --- | --- |
 | 1 | Complete | Manually ran both IF branches, exported and imported the workflow. Practiced manual triggers, Edit Fields, JSON types and expressions. |
-| 2–20 | Pending | Update individual days after practice. |
+| 2 | Complete | Split student items, calculated minutes, tested both IF branches and aggregated matching students into a summary. |
+| 3–20 | Pending | Update individual days after practice. |
 
 Day 1 export is in [workflows/day-01-student-learning.json](workflows/day-01-student-learning.json). See [notes/day-01.md](notes/day-01.md).
+
+Day 2 practice notes are in [notes/day-02.md](notes/day-02.md). The workflow was tested in the local editor. A Day 2 JSON export has not been added to the repository.
