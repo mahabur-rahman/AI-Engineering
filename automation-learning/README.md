@@ -41,6 +41,8 @@ See [ROADMAP.md](ROADMAP.md) for the study plan and [PROGRESS.md](PROGRESS.md) f
 
 Day 1 is complete. The [notes](notes/day-01.md) and [workflow export](workflows/day-01-student-learning.json) cover manual execution, expressions and IF branches.
 
+Day 2 is complete. The [practice notes](notes/day-02.md) cover splitting items, filtering, aggregation and summary expressions. See [PROGRESS.md](PROGRESS.md) for the current study status.
+
 ## Troubleshooting
 
 ```bash
