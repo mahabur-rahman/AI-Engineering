@@ -43,6 +43,8 @@ Day 1 is complete. The [notes](notes/day-01.md) and [workflow export](workflows/
 
 Day 2 is complete. The [practice notes](notes/day-02.md) cover splitting items, filtering, aggregation and summary expressions. See [PROGRESS.md](PROGRESS.md) for the current study status.
 
+Day 3 is complete. The [practice notes](notes/day-03.md) cover dynamic expressions, nested data, arrays and fallback values.
+
 ## Troubleshooting
 
 ```bash
