@@ -45,6 +45,8 @@ Day 2 is complete. The [practice notes](notes/day-02.md) cover splitting items, 
 
 Day 3 is complete. The [practice notes](notes/day-03.md) cover dynamic expressions, nested data, arrays and fallback values.
 
+Day 4 is complete. The [practice notes](notes/day-04.md) cover Filter, IF branches and boundary testing.
+
 ## Troubleshooting
 
 ```bash
