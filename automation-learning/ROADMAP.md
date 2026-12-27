@@ -8,7 +8,7 @@ Study at your own pace over approximately three weeks. Each day includes a conce
 | 2 | Items, JSON and node input/output — complete |
 | 3 | Expressions and data mapping — complete |
 | 4 | Edit Fields, filtering and branching — complete |
-| 5 | Loops, batching and merging |
+| 5 | Loops, batching and merging — complete |
 | 6 | HTTP Request and REST fundamentals |
 | 7 | Webhooks and request/response data |
 | 8 | Authentication and credential handling |

@@ -8,7 +8,8 @@ Environment verified on 2026-12-24. n8n 3.7.5 is running on 127.0.0.1:5678 and i
 | 2 | Complete | Split student items, calculated minutes, tested both IF branches and aggregated matching students into a summary. |
 | 3 | Complete | Practiced dynamic expressions, conditional values, nested JSON, array mapping and defaults; tested changed inputs. |
 | 4 | Complete | Tested Filter and IF routing, status fields and the 2-hour boundary. |
-| 5–20 | Pending | Update individual days after practice. |
+| 5 | Complete | Used Loop Over Items with batch sizes 2 and 3, aggregated five processed orders, then combined the result with the original data. |
+| 6–20 | Pending | Update individual days after practice. |
 
 Day 1 export is in [workflows/day-01-student-learning.json](workflows/day-01-student-learning.json). See [notes/day-01.md](notes/day-01.md).
 
@@ -17,3 +18,5 @@ Day 2 practice notes are in [notes/day-02.md](notes/day-02.md). The workflow was
 Day 3 practice notes are in [notes/day-03.md](notes/day-03.md). The workflow was tested in the local editor. No Day 3 export is included.
 
 Day 4 practice notes are in [notes/day-04.md](notes/day-04.md). No Day 4 workflow export is included.
+
+Day 5 practice notes are in [notes/day-05.md](notes/day-05.md). The workflow was tested in the local editor. No Day 5 export is included.
