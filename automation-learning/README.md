@@ -47,6 +47,8 @@ Day 3 is complete. The [practice notes](notes/day-03.md) cover dynamic expressio
 
 Day 4 is complete. The [practice notes](notes/day-04.md) cover Filter, IF branches and boundary testing.
 
+Day 5 is complete. The [practice notes](notes/day-05.md) cover Loop Over Items, batch sizing, Aggregate and Merge.
+
 ## Troubleshooting
 
 ```bash
