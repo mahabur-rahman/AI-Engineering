@@ -10,7 +10,8 @@ Environment verified on 2026-12-24. n8n 3.7.5 is running on 127.0.0.1:5678 and i
 | 4 | Complete | Tested Filter and IF routing, status fields and the 2-hour boundary. |
 | 5 | Complete | Used Loop Over Items with batch sizes 2 and 3, aggregated five processed orders, then combined the result with the original data. |
 | 6 | Complete | Practiced GET and POST, a query parameter, an Accept header, a JSON body and mapping API response fields. |
-| 7–20 | Pending | Update individual days after practice. |
+| 7 | Complete | Tested a POST webhook with both the temporary Test URL and the published Production URL. Mapped request body fields and returned them with Respond to Webhook. |
+| 8–20 | Pending | Update individual days after practice. |
 
 Day 1 export is in [workflows/day-01-student-learning.json](workflows/day-01-student-learning.json). See [notes/day-01.md](notes/day-01.md).
 
@@ -23,3 +24,5 @@ Day 4 practice notes are in [notes/day-04.md](notes/day-04.md). No Day 4 workflo
 Day 5 practice notes are in [notes/day-05.md](notes/day-05.md). The workflow was tested in the local editor. No Day 5 export is included.
 
 Day 6 practice notes are in [notes/day-06.md](notes/day-06.md). No Day 6 workflow export is included.
+
+Day 7 practice notes are in [notes/day-07.md](notes/day-07.md). The local POST webhook succeeded with both Test and Production URLs. No Day 7 workflow export is included.

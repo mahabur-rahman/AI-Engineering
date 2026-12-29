@@ -51,6 +51,8 @@ Day 5 is complete. The [practice notes](notes/day-05.md) cover Loop Over Items, 
 
 Day 6 is complete. The [practice notes](notes/day-06.md) cover HTTP methods, query parameters, headers, JSON request bodies and response mapping.
 
+Day 7 is complete. The [practice notes](notes/day-07.md) cover webhook request bodies, Edit Fields mapping, Respond to Webhook, and testing with Test and Production URLs.
+
 ## Troubleshooting
 
 ```bash
