@@ -49,6 +49,8 @@ Day 4 is complete. The [practice notes](notes/day-04.md) cover Filter, IF branch
 
 Day 5 is complete. The [practice notes](notes/day-05.md) cover Loop Over Items, batch sizing, Aggregate and Merge.
 
+Day 6 is complete. The [practice notes](notes/day-06.md) cover HTTP methods, query parameters, headers, JSON request bodies and response mapping.
+
 ## Troubleshooting
 
 ```bash
