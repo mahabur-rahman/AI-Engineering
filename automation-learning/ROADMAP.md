@@ -10,7 +10,7 @@ Study at your own pace over approximately three weeks. Each day includes a conce
 | 4 | Edit Fields, filtering and branching — complete |
 | 5 | Loops, batching and merging — complete |
 | 6 | HTTP Request and REST fundamentals — complete |
-| 7 | Webhooks and request/response data |
+| 7 | Webhooks and request/response data — complete |
 | 8 | Authentication and credential handling |
 | 9 | Business automation design |
 | 10 | Developer automation and scheduled jobs |
