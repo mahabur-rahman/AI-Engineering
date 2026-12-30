@@ -55,6 +55,8 @@ Day 7 is complete. The [practice notes](notes/day-07.md) cover webhook request b
 
 Day 8 is complete. The [practice notes](notes/day-08.md) cover Basic Auth, Header Auth with a Bearer token, credential storage, 401 behavior, and excluding token fields from downstream output.
 
+Day 9 is complete. The [practice notes](notes/day-09.md) cover lead-routing design, branch-specific follow-up actions, and tests for both branches and the score threshold boundary.
+
 ## Troubleshooting
 
 ```bash

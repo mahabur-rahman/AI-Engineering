@@ -12,7 +12,7 @@ Study at your own pace over approximately three weeks. Each day includes a conce
 | 6 | HTTP Request and REST fundamentals — complete |
 | 7 | Webhooks and request/response data — complete |
 | 8 | Authentication and credential handling — complete |
-| 9 | Business automation design |
+| 9 | Business automation design — complete |
 | 10 | Developer automation and scheduled jobs |
 | 11 | Error workflows and failure handling |
 | 12 | Retries, timeouts and idempotency |
