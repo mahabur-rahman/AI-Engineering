@@ -53,6 +53,8 @@ Day 6 is complete. The [practice notes](notes/day-06.md) cover HTTP methods, que
 
 Day 7 is complete. The [practice notes](notes/day-07.md) cover webhook request bodies, Edit Fields mapping, Respond to Webhook, and testing with Test and Production URLs.
 
+Day 8 is complete. The [practice notes](notes/day-08.md) cover Basic Auth, Header Auth with a Bearer token, credential storage, 401 behavior, and excluding token fields from downstream output.
+
 ## Troubleshooting
 
 ```bash

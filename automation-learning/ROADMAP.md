@@ -11,7 +11,7 @@ Study at your own pace over approximately three weeks. Each day includes a conce
 | 5 | Loops, batching and merging — complete |
 | 6 | HTTP Request and REST fundamentals — complete |
 | 7 | Webhooks and request/response data — complete |
-| 8 | Authentication and credential handling |
+| 8 | Authentication and credential handling — complete |
 | 9 | Business automation design |
 | 10 | Developer automation and scheduled jobs |
 | 11 | Error workflows and failure handling |
