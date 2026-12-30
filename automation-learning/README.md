@@ -57,6 +57,8 @@ Day 8 is complete. The [practice notes](notes/day-08.md) cover Basic Auth, Heade
 
 Day 9 is complete. The [practice notes](notes/day-09.md) cover lead-routing design, branch-specific follow-up actions, and tests for both branches and the score threshold boundary.
 
+Day 10 is complete. The [practice notes](notes/day-10.md) cover Schedule Trigger intervals, a published automatic run, timezone, and safe cleanup of a frequent test schedule.
+
 ## Troubleshooting
 
 ```bash

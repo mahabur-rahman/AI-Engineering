@@ -13,7 +13,8 @@ Environment verified on 2026-12-24. n8n 3.7.5 is running on 127.0.0.1:5678 and i
 | 7 | Complete | Tested a POST webhook with both the temporary Test URL and the published Production URL. Mapped request body fields and returned them with Respond to Webhook. |
 | 8 | Complete | Tested Basic Auth success and 401 without credentials, then Header Auth with a Bearer token and removed the token from downstream output. |
 | 9 | Complete | Designed lead-score routing with Priority and Standard actions, then tested both branches and the 70/69 threshold boundary. |
-| 10–20 | Pending | Update individual days after practice. |
+| 10 | Complete | Tested a published every-minute Schedule Trigger through Executions, then unpublished and configured a daily 9:00 Asia/Dhaka schedule. |
+| 11–20 | Pending | Update individual days after practice. |
 
 Day 1 export is in [workflows/day-01-student-learning.json](workflows/day-01-student-learning.json). See [notes/day-01.md](notes/day-01.md).
 
@@ -32,3 +33,5 @@ Day 7 practice notes are in [notes/day-07.md](notes/day-07.md). The local POST w
 Day 8 practice notes are in [notes/day-08.md](notes/day-08.md). Basic Auth and Header Auth were tested; no credential values or workflow export are included.
 
 Day 9 practice notes are in [notes/day-09.md](notes/day-09.md). Both lead-routing branches and the inclusive score boundary were tested. No Day 9 workflow export is included.
+
+Day 10 practice notes are in [notes/day-10.md](notes/day-10.md). The published every-minute schedule was confirmed in Executions; the daily 9:00 Asia/Dhaka schedule is configured but unpublished. No Day 10 workflow export is included.
