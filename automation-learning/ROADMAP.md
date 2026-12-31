@@ -14,7 +14,7 @@ Study at your own pace over approximately three weeks. Each day includes a conce
 | 8 | Authentication and credential handling — complete |
 | 9 | Business automation design — complete |
 | 10 | Developer automation and scheduled jobs — complete |
-| 11 | Error workflows and failure handling |
+| 11 | Error workflows and failure handling — complete (node-level error routing) |
 | 12 | Retries, timeouts and idempotency |
 | 13 | Reusable sub-workflows |
 | 14 | Local Ollama integration |
