@@ -59,6 +59,8 @@ Day 9 is complete. The [practice notes](notes/day-09.md) cover lead-routing desi
 
 Day 10 is complete. The [practice notes](notes/day-10.md) cover Schedule Trigger intervals, a published automatic run, timezone, and safe cleanup of a frequent test schedule.
 
+Day 11 is complete for node-level failure handling. The [practice notes](notes/day-11.md) cover routing a 503 to an error output, building a compact error summary, and comparing Continue with Stop Workflow. A separate Error Trigger workflow remains a possible extension.
+
 ## Troubleshooting
 
 ```bash
