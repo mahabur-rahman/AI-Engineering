@@ -15,8 +15,9 @@ Environment verified on 2026-12-24. n8n 3.7.5 is running on 127.0.0.1:5678 and i
 | 9 | Complete | Designed lead-score routing with Priority and Standard actions, then tested both branches and the 70/69 threshold boundary. |
 | 10 | Complete | Tested a published every-minute Schedule Trigger through Executions, then unpublished and configured a daily 9:00 Asia/Dhaka schedule. |
 | 11 | Complete | Routed an intentional HTTP 503 to an error branch, mapped a compact error summary, and compared Continue with Stop Workflow. |
-| 12 | In progress | Confirmed a POST with JSON and an Idempotency-Key echo; retry settings were configured. Retry failure behavior and the 5-second timeout outcome still need verification. |
-| 13–20 | Pending | Update individual days after practice. |
+| 12 | Complete | Confirmed a POST with JSON and an Idempotency-Key echo, configured retries (3 tries, 1000 ms wait), and completed the 503 retry and 5-second timeout tests. |
+| 13 | Complete | Called a child workflow from a parent, mapped typed orderId/amount inputs, returned processed/status fields, and confirmed a second input pair. |
+| 14–20 | Pending | Update individual days after practice. |
 
 Day 1 export is in [workflows/day-01-student-learning.json](workflows/day-01-student-learning.json). See [notes/day-01.md](notes/day-01.md).
 
@@ -40,4 +41,6 @@ Day 10 practice notes are in [notes/day-10.md](notes/day-10.md). The published e
 
 Day 11 practice notes are in [notes/day-11.md](notes/day-11.md). An HTTP 503 was captured on an error output and summarized; Stop Workflow behavior was compared. A separate Error Trigger workflow was not configured.
 
-Day 12 practice notes are in [notes/day-12.md](notes/day-12.md). The successful POST and retry configuration were confirmed. Retry and timeout failure outcomes remain unverified.
+Day 12 practice notes are in [notes/day-12.md](notes/day-12.md). The successful POST, retry configuration and retry/timeout tests were completed.
+
+Day 13 practice notes are in [notes/day-13.md](notes/day-13.md). The parent called the child workflow with two input pairs and received the child's mapped output. No workflow export is included.
