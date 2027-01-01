@@ -15,7 +15,7 @@ Study at your own pace over approximately three weeks. Each day includes a conce
 | 9 | Business automation design — complete |
 | 10 | Developer automation and scheduled jobs — complete |
 | 11 | Error workflows and failure handling — complete (node-level error routing) |
-| 12 | Retries, timeouts and idempotency |
+| 12 | Retries, timeouts and idempotency — in progress |
 | 13 | Reusable sub-workflows |
 | 14 | Local Ollama integration |
 | 15 | Structured AI outputs and validation |
