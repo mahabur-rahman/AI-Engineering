@@ -17,11 +17,11 @@ It also sent the header `Idempotency-Key: day12-order-001`. The request succeede
 
 ## Retry configuration
 
-In **Settings**, **Retry On Fail** was enabled with **Max Tries** set to `3` and **Wait Between Tries (ms)** set to `1000`. These settings were confirmed in the editor. A 503 endpoint was suggested to exercise retry behavior, but a completed retry test was not confirmed in the shared screenshots or chat.
+In **Settings**, **Retry On Fail** was enabled with **Max Tries** set to `3` and **Wait Between Tries (ms)** set to `1000`. The learner confirmed completing the 503 failure test with these retry settings.
 
 ## Timeout configuration
 
-A `5000` ms timeout and a delayed endpoint test (`https://httpbin.org/delay/10`) were suggested. The final timeout value and outcome were not confirmed, so timeout behavior remains unverified.
+The timeout was set to `5000` ms and tested with the delayed endpoint `https://httpbin.org/delay/10`. The learner confirmed completing the timeout test.
 
 ## Concepts practiced
 
@@ -30,4 +30,4 @@ A `5000` ms timeout and a delayed endpoint test (`https://httpbin.org/delay/10`)
 - An idempotency key is useful only when the receiving API recognizes and stores keys to deduplicate repeated operations. httpbin merely echoed the header; this exercise did not demonstrate duplicate prevention.
 - No workflow was published during this practice.
 
-Day 12 is in progress. The successful POST and retry settings were observed; retry and timeout failure outcomes still need verification. No workflow export was added.
+Day 12 is complete. The learner confirmed the retry and timeout tests. No workflow export was added.
