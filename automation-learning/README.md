@@ -61,6 +61,8 @@ Day 10 is complete. The [practice notes](notes/day-10.md) cover Schedule Trigger
 
 Day 11 is complete for node-level failure handling. The [practice notes](notes/day-11.md) cover routing a 503 to an error output, building a compact error summary, and comparing Continue with Stop Workflow. A separate Error Trigger workflow remains a possible extension.
 
+Day 12 is in progress. The [practice notes](notes/day-12.md) record a successful POST with a JSON body and idempotency-key header, plus the retry configuration. Retry and timeout failure outcomes still need verification.
+
 ## Troubleshooting
 
 ```bash
