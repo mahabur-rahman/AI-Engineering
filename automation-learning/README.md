@@ -65,6 +65,8 @@ Day 12 is complete. The [practice notes](notes/day-12.md) cover a successful POS
 
 Day 13 is complete. The [practice notes](notes/day-13.md) cover a typed child workflow input schema, calling it from a parent, mapping data between the two, and confirming the returned result with two input sets.
 
+Day 14 is complete. The [practice notes](notes/day-14.md) cover connecting a Basic LLM Chain to local Ollama and testing English and Bengali responses with `llama3.2:3b`.
+
 ## Troubleshooting
 
 ```bash

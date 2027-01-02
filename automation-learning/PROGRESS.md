@@ -17,7 +17,8 @@ Environment verified on 2026-12-24. n8n 3.7.5 is running on 127.0.0.1:5678 and i
 | 11 | Complete | Routed an intentional HTTP 503 to an error branch, mapped a compact error summary, and compared Continue with Stop Workflow. |
 | 12 | Complete | Confirmed a POST with JSON and an Idempotency-Key echo, configured retries (3 tries, 1000 ms wait), and completed the 503 retry and 5-second timeout tests. |
 | 13 | Complete | Called a child workflow from a parent, mapped typed orderId/amount inputs, returned processed/status fields, and confirmed a second input pair. |
-| 14–20 | Pending | Update individual days after practice. |
+| 14 | Complete | Connected Basic LLM Chain to local Ollama with llama3.2:3b and confirmed both English and Bengali responses. |
+| 15–20 | Pending | Update individual days after practice. |
 
 Day 1 export is in [workflows/day-01-student-learning.json](workflows/day-01-student-learning.json). See [notes/day-01.md](notes/day-01.md).
 
@@ -44,3 +45,5 @@ Day 11 practice notes are in [notes/day-11.md](notes/day-11.md). An HTTP 503 was
 Day 12 practice notes are in [notes/day-12.md](notes/day-12.md). The successful POST, retry configuration and retry/timeout tests were completed.
 
 Day 13 practice notes are in [notes/day-13.md](notes/day-13.md). The parent called the child workflow with two input pairs and received the child's mapped output. No workflow export is included.
+
+Day 14 practice notes are in [notes/day-14.md](notes/day-14.md). The local Ollama model returned both English and Bengali responses from n8n. No workflow export is included.
